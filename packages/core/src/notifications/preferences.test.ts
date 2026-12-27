@@ -12,6 +12,7 @@ import {
   initialNotificationState,
   notificationKey,
   runNotificationCheck,
+  shouldPlayAdhan,
   SNOOZE_MINUTES,
   snoozeNotification,
   type DueNotification,
@@ -193,6 +194,7 @@ describe("Friday reminder", () => {
 
 /** The habit reminders, both off, on the night that ends at 05:00 on `fajrDay`; its last third begins at 01:20. */
 const habits = (fajrDay: string, on: Partial<HabitReminderOptions> = {}): HabitReminderOptions => ({
+  suhoorMinutes: 0,
   weeklyFast: false,
   nightPrayer: false,
   hijriAdjustment: 0,
@@ -296,6 +298,94 @@ describe("Monday and Thursday fasts", () => {
   it("reads state saved before it existed", () => {
     const { firedWeeklyFast: _fast, handledNight: _night, ...older } = initialNotificationState(SUNDAY);
     expect(fasts(at("18:00", SUNDAY), SUNDAY, { state: older as NotificationState }).due).toHaveLength(1);
+  });
+});
+
+describe("Ramadan: suhoor and iftar", () => {
+  const FIRST = civil(1448, 9, 1);
+  const TENTH = civil(1448, 9, 10);
+  const LAST = civil(1448, 9, 30);
+  const suhoor = (now: Date, day: string, options: { state?: NotificationState; minutes?: number; adjustment?: number } = {}) => {
+    const { state, minutes = 45, adjustment = 0 } = options;
+    const result = check(now, { day, state, habits: habits(day, { suhoorMinutes: minutes, hijriAdjustment: adjustment }) });
+    return { ...result, due: result.due.filter((d) => d.type === "suhoor") };
+  };
+
+  it("reminds once before Fajr, the chosen time ahead, saying how long is really left", () => {
+    expect(suhoor(at("04:14", TENTH), TENTH).due).toEqual([]);
+    const first = suhoor(at("04:15", TENTH), TENTH);
+    expect(first.due).toEqual([{ type: "suhoor", minutes: 45, confirm: false }]);
+    expect(suhoor(at("04:16", TENTH), TENTH, { state: first.nextState }).due).toEqual([]);
+    expect(suhoor(at("04:52", TENTH), TENTH).due).toEqual([{ type: "suhoor", minutes: 8, confirm: false }]);
+  });
+
+  it("never comes once Fajr is in, when off, or outside Ramadan", () => {
+    expect(suhoor(at("05:00", TENTH), TENTH).due).toEqual([]);
+    expect(suhoor(at("04:30", TENTH), TENTH, { minutes: 0 }).due).toEqual([]);
+    for (const day of [civil(1448, 8, 29), civil(1448, 10, 1)]) expect(suhoor(at("04:30", day), day).due).toEqual([]);
+  });
+
+  it("asks to confirm on the first and last day, which the calculated calendar may have wrong", () => {
+    const confirm = (day: string) => suhoor(at("04:30", day), day).due[0];
+    expect(confirm(FIRST)).toMatchObject({ confirm: true });
+    expect(confirm(civil(1448, 9, 2))).toMatchObject({ confirm: false });
+    expect(confirm(civil(1448, 9, 29))).toMatchObject({ confirm: false });
+    expect(confirm(LAST)).toMatchObject({ confirm: true });
+  });
+
+  it("follows the Hijri adjustment", () => {
+    const eve = civil(1448, 9, 1, -1);
+    expect(suhoor(at("04:30", eve), eve, { adjustment: 1 }).due).toHaveLength(1);
+    expect(suhoor(at("04:30", FIRST), FIRST, { adjustment: -1 }).due).toEqual([]);
+  });
+
+  it("can be snoozed, with the time left counted again, but not past Fajr", () => {
+    const snoozedAt = (time: string) => {
+      const pressed = at(time, TENTH);
+      const shown = suhoor(pressed, TENTH);
+      const state = snoozeNotification(shown.nextState, notificationKey(shown.due[0], pressed)!, pressed);
+      return suhoor(new Date(pressed.getTime() + SNOOZE_MINUTES * 60_000), TENTH, { state }).due;
+    };
+    expect(snoozedAt("04:15")).toEqual([{ type: "suhoor", minutes: 35, confirm: false }]);
+    expect(snoozedAt("04:55")).toEqual([]);
+  });
+
+  it("makes Maghrib's own notification the one for iftar, also after a snooze, and no other prayer's", () => {
+    const due = (time: string, day: string, state?: NotificationState) =>
+      check(at(time, day), { day, state, habits: habits(day) }).due;
+    const iftar = { type: "prayer", prayer: "maghrib", iftar: true };
+    expect(due("18:00", TENTH)).toEqual([iftar]);
+    expect(due("19:30", TENTH)).toEqual([{ type: "prayer", prayer: "isha" }]);
+    const outside = civil(1448, 6, 4);
+    expect(due("18:00", outside)).toEqual([{ type: "prayer", prayer: "maghrib" }]);
+
+    const pressed = at("18:01", TENTH);
+    const shown = check(pressed, { day: TENTH, habits: habits(TENTH) });
+    const state = snoozeNotification(shown.nextState, notificationKey(shown.due[0], pressed)!, pressed);
+    expect(due("18:11", TENTH, state)).toEqual([iftar]);
+  });
+
+  it("still plays the adhan with iftar", () => {
+    const [iftar] = check(at("18:00", TENTH), { day: TENTH, habits: habits(TENTH) }).due;
+    expect(shouldPlayAdhan(iftar, timesOn(TENTH), at("18:00", TENTH))).toBe(true);
+  });
+
+  it("follows the saved setting", async () => {
+    const coordinates = { latitude: 30.1317, longitude: 31.3382 };
+    const { fajr } = computePrayerTimes(coordinates, at("12:00", TENTH), DEFAULT_SETTINGS.prayerTimesSettings);
+    const run = async (settings: Partial<typeof DEFAULT_SETTINGS>) =>
+      (
+        await runNotificationCheck({
+          getSettings: async () => ({ ...DEFAULT_SETTINGS, coordinates, ...settings }),
+          getNotificationState: async () => undefined,
+          setNotificationState: async () => {},
+          notify: () => {},
+          azkarCategories: [],
+          now: new Date(fajr.getTime() - 20 * 60_000),
+        })
+      ).filter((d) => d.type === "suhoor");
+    expect(await run({})).toEqual([]);
+    expect(await run({ suhoorReminderMinutes: 30 })).toEqual([{ type: "suhoor", minutes: 20, confirm: false }]);
   });
 });
 

@@ -9,6 +9,7 @@ import {
   NightPrayerSetting,
   ObservanceReminderSettings,
   PrayerReminderSettings,
+  SuhoorReminderSetting,
   WeeklyFastSetting,
 } from "./ReminderSettings.js";
 
@@ -79,6 +80,18 @@ describe("WeeklyFastSetting and NightPrayerSetting", () => {
     await user.click(night);
     expect(onFast).toHaveBeenCalledWith(true);
     expect(onNight).toHaveBeenCalledWith(false);
+  });
+});
+
+describe("SuhoorReminderSetting", () => {
+  it("shows the saved choice and reports the change in minutes", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<SuhoorReminderSetting minutes={0} onChange={onChange} />);
+    const select = screen.getByRole("combobox", { name: /Suhoor reminder/ });
+    expect(select).toHaveDisplayValue("Off");
+    await user.selectOptions(select, "45 minutes");
+    expect(onChange).toHaveBeenCalledWith(45);
   });
 });
 

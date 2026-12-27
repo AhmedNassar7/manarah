@@ -139,6 +139,27 @@ describe("formatNotification — fasting and night prayer", () => {
   });
 });
 
+describe("formatNotification — Ramadan", () => {
+  it("says how long is left for suhoor, and to check the announcement only where the date may be wrong", () => {
+    expect(formatNotification({ type: "suhoor", minutes: 45, confirm: false }, "en")).toEqual({
+      title: "Suhoor ends in 45 minutes",
+      body: "The fast begins at Fajr.",
+    });
+    expect(formatNotification({ type: "suhoor", minutes: 45, confirm: true }, "en").body).toContain("local announcement");
+    expect(formatNotification({ type: "suhoor", minutes: 10, confirm: false }, "ar").title).toBe("ينتهي السحور بعد 10 دقائق");
+    expect(formatNotification({ type: "suhoor", minutes: 45, confirm: true }, "ar").body).toContain("الإعلان المحلي");
+  });
+
+  it("names iftar with Maghrib", () => {
+    expect(formatNotification({ type: "prayer", prayer: "maghrib", iftar: true }, "en")).toEqual({
+      title: "Maghrib prayer time",
+      body: "It's time for Maghrib and for iftar.",
+    });
+    expect(formatNotification({ type: "prayer", prayer: "maghrib", iftar: true }, "ar").body).toContain("الإفطار");
+    expect(formatNotification({ type: "prayer", prayer: "maghrib" }, "en").body).not.toContain("iftar");
+  });
+});
+
 describe("formatNotification — unfinished azkar", () => {
   const item = (id: string) => ({ id, arabic: id, repeatCount: 1 });
   const list = (trigger: "morning" | "evening"): AzkarCategory => ({ id: "x", name: "x", trigger, items: [item("a"), item("b"), item("c")] });

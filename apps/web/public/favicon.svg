@@ -1,41 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <title>Manarah</title>
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#23806a"/>
-      <stop offset="1" stop-color="#0e4638"/>
-    </linearGradient>
-    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ffe19a"/>
-      <stop offset="1" stop-color="#e5a93f"/>
-    </linearGradient>
-    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#ffe19a" stop-opacity="0.55"/>
-      <stop offset="1" stop-color="#ffe19a" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <!-- The tile: a deep emerald square with softly rounded corners. -->
-  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
-  <!-- A manarah is a place of light: a glow around the tip, and rays reaching out from the gallery. -->
-  <circle cx="256" cy="104" r="150" fill="url(#glow)"/>
-  <g fill="none" stroke="#ffe19a" stroke-linecap="round" stroke-width="12">
-    <path d="M150 250 Q112 232 98 192" opacity="0.5"/>
-    <path d="M362 250 Q400 232 414 192" opacity="0.5"/>
-    <path d="M128 288 Q76 262 58 206" opacity="0.28"/>
-    <path d="M384 288 Q436 262 454 206" opacity="0.28"/>
-  </g>
-  <!-- The minaret: shaft, gallery, upper shaft, pointed cap. -->
-  <g fill="url(#gold)">
-    <path d="M198 452 L314 452 L292 262 L220 262 Z"/>
-    <rect x="192" y="240" width="128" height="26" rx="13"/>
-    <path d="M226 240 L286 240 L282 176 L230 176 Z"/>
-    <path d="M226 176 C226 142 256 126 256 94 C256 126 286 142 286 176 Z"/>
-    <!-- Crescent finial. -->
-    <path d="M266 38 A30 30 0 1 0 266 94 A24 24 0 1 1 266 38 Z"/>
-  </g>
-  <!-- A doorway and a window, cut out of the shaft. -->
-  <g fill="#0e4638">
-    <path d="M236 452 L236 410 A20 20 0 0 1 276 410 L276 452 Z"/>
-    <path d="M247 214 L247 196 A9 9 0 0 1 265 196 L265 214 Z"/>
+  <rect width="512" height="512" rx="112" fill="#1e5c55"/>
+  <!-- A minaret in three flat shapes: the cap (gold, for the light), the gallery, the tower. -->
+  <path fill="#f4c65d" d="M256 44C256 104 330 118 330 194H182C182 118 256 104 256 44Z"/>
+  <g fill="#f8edd0">
+    <rect x="150" y="212" width="212" height="42" rx="21"/>
+    <path d="M200 272H312L332 468H180Z"/>
   </g>
 </svg>

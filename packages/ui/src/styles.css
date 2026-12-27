@@ -8468,7 +8468,21 @@ select {
   font-size: 0.85rem;
 }
 
-.ramadan-table tr[aria-current="date"] > * {
+/* The day stays in view while the times scroll past it. */
+.ramadan-table[data-all] th:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  background: var(--surface);
+}
+
+@media (max-width: 640px) {
+  .ramadan-table[data-all] tbody th span {
+    display: block;
+  }
+}
+
+.ramadan-table tr[aria-current="date"] > :is(th, td),
+.ramadan-table[data-all] tr[aria-current="date"] > th {
   background: var(--accent-soft);
 }
 
@@ -8499,11 +8513,4 @@ select {
 
 .suhoor-setting select {
   flex-shrink: 0;
-  min-height: 36px;
-  padding: 5px 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-page);
-  background: var(--surface-sunken);
-  color: var(--ink);
-  font-size: 0.85rem;
 }

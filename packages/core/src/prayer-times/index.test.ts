@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { hijriToGregorian } from "../hijri/index.js";
 import { computePrayerTimes, currentNight, nextPrayer, prayerProgress, type CalculationMethodId, type DailyPrayerTimes } from "./index.js";
 
 const cairo = { latitude: 30.0444, longitude: 31.2357 };
@@ -14,6 +15,33 @@ function timesOn(dateStr: string): DailyPrayerTimes {
     isha: new Date(`${dateStr}T19:30:00`),
   };
 }
+
+describe("Umm al-Qura's Isha in Ramadan", () => {
+  const isha = (hijri: { month: number; day: number }, method: CalculationMethodId = "UmmAlQura", adjustment = 0) => {
+    const civil = hijriToGregorian({ year: 1448, ...hijri });
+    const day = new Date(civil.getUTCFullYear(), civil.getUTCMonth(), civil.getUTCDate(), 12);
+    const times = computePrayerTimes(cairo, day, { method, asrSchool: "Standard" }, adjustment);
+    return Math.round((times.isha.getTime() - times.maghrib.getTime()) / 60_000);
+  };
+
+  it("is two hours after Maghrib for the whole month, and an hour and a half on every other day", () => {
+    expect([1, 15, 30].map((day) => isha({ month: 9, day }))).toEqual([120, 120, 120]);
+    expect(isha({ month: 8, day: 29 })).toBe(90);
+    expect(isha({ month: 10, day: 1 })).toBe(90);
+  });
+
+  it("follows the Hijri adjustment", () => {
+    expect(isha({ month: 8, day: 29 }, "UmmAlQura", 1)).toBe(120);
+    expect(isha({ month: 9, day: 1 }, "UmmAlQura", -1)).toBe(90);
+  });
+
+  it("changes nothing for the other methods", () => {
+    for (const method of ["Egyptian", "Qatar", "MuslimWorldLeague"] as const) {
+      const [before, first] = [isha({ month: 8, day: 29 }, method), isha({ month: 9, day: 1 }, method)];
+      expect(Math.abs(first - before), method).toBeLessThanOrEqual(1);
+    }
+  });
+});
 
 describe("currentNight", () => {
   const settings = { method: "UmmAlQura", asrSchool: "Standard" } as const;

@@ -81,7 +81,7 @@ pnpm workspace monorepo, no Turborepo:
 
 | Notification | When |
 |---|---|
-| Prayer time | At each of the 5 prayers (each can be switched off) |
+| Prayer time | At each of the 5 prayers (each can be switched off). In Ramadan, Maghrib's also says it is time for iftar |
 | Early prayer reminder | 5, 10, 15, 20 or 30 minutes before a prayer, chosen per prayer; off by default. States the minutes really left, and never comes after the prayer's time |
 | Azkar after prayer | At each prayer, if any category is on the post-salah trigger (can be switched off per prayer) |
 | Morning azkar (waking + morning + morning-evening categories, one combined notification) | Fajr |
@@ -90,6 +90,7 @@ pnpm workspace monorepo, no Turborepo:
 | Custom-time azkar | The time set per category in azkar settings |
 | Friday reminder | Friday morning, once, from sunrise until Dhuhr (whenever in that time the app is first running); on by default, one switch |
 | Monday and Thursday fasts | Sunday and Wednesday evenings, once, from Maghrib until midnight (whenever in that time the app is first running); not in Ramadan or around the two Eids; off by default |
+| Suhoor ending (Ramadan) | 15 to 90 minutes before Fajr, chosen by the person; off by default. States the minutes really left, never after Fajr |
 | Night prayer | Once a night, from the start of its last third until Fajr; off by default |
 | Finish your azkar (web only) | Once a day per list, 30 minutes after a started morning or evening list was last touched; morning until Dhuhr, evening from Asr until Isha |
 | Adhan sound (web only) | With the prayer-time notification for Dhuhr, Asr, Maghrib and Isha, if the app is open and at most 3 minutes have passed; off by default. Fajr sounds only if the person chose a file for it |
@@ -119,7 +120,7 @@ Orchestration logic that glues a pure decision function to a platform API is ref
 - [x] Bundle size: verse text and city list lazy `import()`-loaded per-surah/on-search, keeping PWA precache under Workbox's default 2MB-per-file limit (verified by direct bundle inspection)
 - [x] CI: `ci.yml` (typecheck + test + both builds on every push/PR), `deploy-web.yml` (tests gate the Pages deploy)
 
-**Test count**: 1,372 tests passing across all 4 packages (`core` 525, `storage` 17, `data` 174, `ui` 656), as of 2026-12-27, plus `pnpm typecheck` clean (it is CI's first step) and both `pnpm --filter web build` and `pnpm --filter extension build` succeeding.
+**Test count**: 1,397 tests passing across all 4 packages (`core` 540, `storage` 17, `data` 174, `ui` 666), as of 2026-12-27, plus `pnpm typecheck` clean (it is CI's first step) and both `pnpm --filter web build` and `pnpm --filter extension build` succeeding.
 
 ### Prayer / Qibla / Azkar polish — ✅ done (2026-09-30, on request)
 
@@ -368,7 +369,11 @@ Encouragement the user asked for — points, a competition, a kind word when the
 - **Quran quiz** (`core/quiz`, `QuizGame`, route `/challenge`): ten questions — which surah is number N, the number of a surah, its verse count, Meccan or Medinan, which surah follows — with the answer key computed from the app's own surah data. `quiz.test.ts` in `packages/data` generates 2,000 questions across all 114 surahs and checks every key. No timer: it is for learning. (Questions about the *content* of verses were left out on purpose — each would need hand-checking for correctness and for scholarly differences.)
 - Saved under `manarah:progress`, covered by the JSON backup.
 
-## Logo — ✅ done (2026-11-05, on request)
+## Logo — ✅ done (2026-12-27, on request: "simple clear logo")
+
+A minaret in **three flat shapes** on a plain tile: cap, gallery, tower. The tile is the app's own teal (`#1e5c55`), the tower cream, and the cap gold for the light a *manarah* carries. No gradients, glow, rays, crescent, door or window: at 16–24 px those blurred together. Chosen from eight drawings compared at 150, 48, 36, 24 and 16 px on the light and the dark background. Source `assets/logo.svg`, copied to `favicon.svg`; the PWA `icon-192/512.png` and extension `icon-16/48/128.png` are rendered from it. An installed app may keep showing the old icon until the system refreshes it.
+
+### The logo before (2026-11-05)
 
 Replaced the old pale-green circle with thin rays by a clearer, more distinctive mark: a **gold minaret with a crescent finial on a deep emerald tile**, with a soft glow around the tip and light rays from the gallery — a *manarah* is a place of light, and the rays also read as the call to prayer carrying outward. One shape, readable down to 16 px (checked). Source `assets/logo.svg`; `favicon.svg`, PWA `icon-192/512.png` and extension `icon-16/48/128.png` are regenerated from it, and the mark now sits beside the name in the app header. The README keeps using `assets/logo.svg`.
 
@@ -566,6 +571,19 @@ Two new switches, both **off by default** (habits people choose for themselves),
 - **Verified** in Chrome on the built app with a shifted clock (Cairo): silent by default, both switches saved, right evening and night, once each, a White Days evening, Ramadan, the day after Eid, 360 px in both languages, popup saving. **Not verified:** the loaded extension, a real notification at night, the Arabic wording by a native speaker.
 - **Limit:** a night reminder only comes if the browser is running and the computer or phone is awake at that hour, which it often won't be. Phone and desktop apps would fix that.
 
+## Ramadan timetable, suhoor and iftar — ✅ done (2026-12-27)
+
+New page `/prayer/ramadan`, reached from the Ramadan card on Home (the whole card is the link) and from the Prayer page; the navigation did not grow. It shows the Ramadan under way, or else the next one.
+
+- **Timetable** (`ramadanTimetable` in `packages/core/ramadan`, `RamadanTimetable` in `packages/ui`): 30 days with the end of suhoor (Fajr) and iftar (Maghrib), and all six times on request; today marked, its two times large at the top. On a phone the full table scrolls sideways with the day pinned.
+- **The dates are calculated**, and the page says so. "Begin a day earlier / later" changes the person's Hijri adjustment (at most two days either way), so the whole app follows. Day 30 is noted as depending on the sighting.
+- **Suhoor reminder** (`UserSettings.suhoorReminderMinutes`, 0 = off, the default): on the page, in web Settings and in the extension popup. On the first and last day of the calculated month it says "if today is Ramadan by your local announcement", because the last may in fact be Eid.
+- **Iftar:** no second notification at the same moment. In Ramadan, Maghrib's own notification also names iftar, and follows Maghrib's switch; the adhan is unaffected.
+- **Fixed on the way — Isha in Ramadan with Umm al-Qura (the default method):** it was 90 minutes after Maghrib all year, but the method has 120 in Ramadan; the adhan library documents this and leaves it to the app. `computePrayerTimes` now does it, from the Hijri adjustment, everywhere times are shown or notified. No other method changes.
+- **Suhoor ends at Fajr**, with no separate "imsak" time some minutes earlier: Bukhari 1917 and 1918 (eat and drink until dawn). Iftar at sunset: Bukhari 1954. Read in the app's own hadith source.
+- **Verified** in Chrome on the built app with a shifted clock, and against AlAdhan's public calendar for the 21 days of Ramadan 1448 in February 2027: same first day (8 February 2027); Makkah (Umm al-Qura) at most 1 minute apart, Fajr, Maghrib and Isha exact; Cairo (Egyptian) Fajr exact, Maghrib and Isha within 1 minute, Asr within 2. **Not verified:** the loaded extension, a real notification before Fajr, the Arabic wording by a native speaker.
+- **Not built:** printing or sharing the timetable.
+
 ## "Finish your azkar" nudge — ✅ done (2026-12-27; the third item of "worth adding" below)
 
 If the morning or evening list was started in the app and left unfinished, one notification: "Finish your evening azkar? 20 of 21 left. Pick up where you left off." `UserSettings.finishAzkarNudge`, on by default, with its switch under Notifications in Settings.
@@ -601,7 +619,7 @@ Read from their public pages, not from using the apps. **Ideas only:** Prayer No
 | Idea | Seen in | Fit here |
 |---|---|---|
 | ✅ **Hifz review plan** (done 2026-12-27, see "Memorization review" below): mark what is memorised, see what is due today, grade yourself, weak pages come back sooner | Tarteel's second most requested feature (4.5K votes, in progress there) | No key, server or microphone needed, and "Follow-along" can later do the grading. Belongs to Phase 2's memorization mode |
-| Ramadan timetable for the month, with suhoor and iftar reminders | Prayer Now | Good; the times are already computed |
+| ✅ Ramadan timetable for the month, with suhoor and iftar reminders (done 2026-12-27) | Prayer Now | See "Ramadan timetable, suhoor and iftar" above |
 | ✅ Monday/Thursday and White Days fasting reminders, night prayer reminder (done 2026-12-27) | Prayer Now | See "Fasting and night prayer reminders" above |
 | Iqama reminder, N minutes after the adhan | Prayer Now | Good, small; the person sets the minutes, since each mosque differs |
 | Khatmah plan (daily portion) | Prayer Now | Already in Phase 3 |

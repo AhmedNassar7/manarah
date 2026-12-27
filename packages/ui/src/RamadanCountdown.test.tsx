@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { daysInHijriMonth, hijriToGregorian } from "@manarah/core";
 import { LanguageProvider } from "./i18n/index.js";
@@ -63,6 +63,11 @@ describe("RamadanCountdown", () => {
   it("follows the Hijri adjustment: a later date brings Ramadan a day closer", () => {
     render(<RamadanCountdown todayCivil={at(-95)} adjustment={1} />);
     expect(card().querySelector(".ramadan-card-number strong")).toHaveTextContent("94");
+  });
+
+  it("carries a link where the app gives one", () => {
+    render(<RamadanCountdown todayCivil={at(-95)} link={<a href="#/prayer/ramadan">Timetable</a>} />);
+    expect(within(card() as HTMLElement).getByRole("link", { name: "Timetable" })).toBeInTheDocument();
   });
 
   it("works in Arabic, right-to-left", () => {
