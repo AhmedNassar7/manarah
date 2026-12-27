@@ -90,6 +90,7 @@ pnpm workspace monorepo, no Turborepo:
 | Custom-time azkar | The time set per category in azkar settings |
 | Friday reminder | Friday morning, once, from sunrise until Dhuhr (whenever in that time the app is first running); on by default, one switch |
 | Finish your azkar (web only) | Once a day per list, 30 minutes after a started morning or evening list was last touched; morning until Dhuhr, evening from Asr until Isha |
+| Adhan sound (web only) | With the prayer-time notification for Dhuhr, Asr, Maghrib and Isha, if the app is open and at most 3 minutes have passed; off by default. Fajr stays silent |
 | Islamic observances | The evening before, at Maghrib (when the Islamic day begins); and again at Fajr on the day for the new year, start of Ramadan and the two Eids — see "Hijri calendar" |
 
 Each fires at most once a day, and anything whose time passed more than 30 minutes ago is marked handled silently rather than delivered — so opening the web app in the evening doesn't dump the whole day's reminders at once. Core's `computeDueNotifications` returns structured, language-neutral `DueNotification`s; `formatNotification` (`@manarah/ui/notifications`, React-free so the extension service worker can import it) renders them in the user's language, with Hisn al-Muslim's Arabic category titles in Arabic. New `"morning-evening"` azkar trigger is category 27's default. Per-prayer and per-observance choices, early reminders and snooze: see "Reminder controls" below.
@@ -116,7 +117,7 @@ Orchestration logic that glues a pure decision function to a platform API is ref
 - [x] Bundle size: verse text and city list lazy `import()`-loaded per-surah/on-search, keeping PWA precache under Workbox's default 2MB-per-file limit (verified by direct bundle inspection)
 - [x] CI: `ci.yml` (typecheck + test + both builds on every push/PR), `deploy-web.yml` (tests gate the Pages deploy)
 
-**Test count**: 1,293 tests passing across all 4 packages (`core` 476, `storage` 17, `data` 170, `ui` 630), as of 2026-12-27, plus `pnpm typecheck` clean (it is CI's first step) and both `pnpm --filter web build` and `pnpm --filter extension build` succeeding.
+**Test count**: 1,303 tests passing across all 4 packages (`core` 480, `storage` 17, `data` 172, `ui` 634), as of 2026-12-27, plus `pnpm typecheck` clean (it is CI's first step) and both `pnpm --filter web build` and `pnpm --filter extension build` succeeding.
 
 ### Prayer / Qibla / Azkar polish — ✅ done (2026-09-30, on request)
 
@@ -564,11 +565,44 @@ If the morning or evening list was started in the app and left unfinished, one n
 - **Web only:** the extension has no azkar lists, so it has nothing to track and shows no switch.
 - **Verified** in Chrome on the built app with a shifted clock: one dhikr said at 15:30, nothing then, the nudge at 16:05, its click opening the evening list at dhikr 2, and no second nudge at 16:20 (the notification itself and the click were stand-ins, as with snooze).
 
+## Adhan sound — ✅ done, web only (2026-12-27; the fourth item of "worth adding" below)
+
+The full adhan at prayer time, as an option. `UserSettings.adhanSound`, **off by default**; the switch and a "Listen" button are under Notifications in Settings.
+
+- **The recording:** Aaqib Azeez, 87 seconds, 1.4 MB, CC0, from Wikimedia Commons; chosen by the owner from four openly licensed ones. Kept in `apps/web/public/adhan-audio`, described in `packages/data/adhan`, credited in `NOTICE`.
+- **Fajr is silent, on purpose:** its adhan has an added phrase that this recording does not have. Playing it needs a separate, openly licensed Fajr recording. Fajr's notification still comes.
+- **When:** only together with that prayer's notification, so a prayer whose notification is off has no adhan, and never more than 3 minutes late (`ADHAN_MAX_LATE_MS`): opening the app later stays quiet.
+- **While it plays:** a bar at the top names the prayer, with volume and a stop button. It pauses whatever else the app is playing, and stops if the person starts something else.
+- **Browsers block sound on a page nobody has touched yet.** The bar then offers "Play adhan", for 5 minutes.
+- **Offline:** the recording is downloaded when the switch is turned on (never before) and kept in the "adhan" cache.
+- **Two open tabs:** one adhan and one set of notifications. The check now runs under a browser lock (`navigator.locks`).
+- **Not in the extension:** its background worker cannot play sound without an extra offscreen page.
+- **Verified** in Chrome on the built app with a shifted clock: Listen, stop, pausing other audio both ways, blocked then played with a tap while the server was down, silent 10 minutes late, two tabs, 360 px. **Not verified:** anyone listening to the recording from start to end, a real prayer time, iPhone Safari. The Arabic spelling of the muezzin's name (عاقب عزيز) is a transliteration, to be confirmed.
+
+## Ideas from Prayer Now and Tarteel — ⬜ for the owner to choose from (2026-12-27)
+
+Read from their public pages, not from using the apps. **Ideas only:** Prayer Now's voices, wallpapers and cards are not taken. Its site says "© Prayer Now, Registered Trademark" and gives no licence, so using them needs its written permission.
+
+| Idea | Seen in | Fit here |
+|---|---|---|
+| **Hifz review plan**: mark what is memorised, see what is due today, grade yourself, weak pages come back sooner | Tarteel's second most requested feature (4.5K votes, in progress there) | **Suggested next.** No key, server or microphone needed, and "Follow-along" can later do the grading. Belongs to Phase 2's memorization mode |
+| Ramadan timetable for the month, with suhoor and iftar reminders | Prayer Now | Good; the times are already computed |
+| Monday/Thursday and White Days fasting reminders, night prayer reminder | Prayer Now | Good, small; sources to be checked first, like the Friday reminder |
+| Iqama reminder, N minutes after the adhan | Prayer Now | Good, small; the person sets the minutes, since each mosque differs |
+| Khatmah plan (daily portion) | Prayer Now | Already in Phase 3 |
+| Two-page view on wide screens | Tarteel requests (3.4K) | Fits step 2 of "Recitation follow-along" (mushaf pages) |
+| Warsh and other riwayat | Tarteel requests (3.4K, and 1.2K for several) | Needs a verified text for each |
+| Recitation with mistake detection | Tarteel, paid | "Recitation follow-along" above; still blocked on the owner's decisions |
+| Nearby mosques | Prayer Now | Needs an outside map service that receives the location; needs a decision |
+| Shared khatmah and duas | Prayer Now | No: needs a server and accounts |
+
+**Useful for "Recitation follow-along":** Tarteel's users ask for tajweed mistakes (5.4K votes), working offline (4.0K), a web version (1.2K) and a pause of 2–3 seconds before a mistake is counted (951). The last one belongs in step 4 (word verdicts). Tarteel also published a draft open format for describing recitation letter by letter ([Quran Recitation Format](https://tarteel.ai/blog/quran-recitation-format/), 2026-12-23); worth reading before choosing how step 7 stores mistakes.
+
 ## Notifications — where it stands and what is worth adding (2026-11-05)
 
 **In the plan and built:** prayer times; azkar after each prayer; morning azkar at Fajr and evening azkar at Asr (now separate lists); azkar before sleep; custom-time azkar; Islamic observances the evening before and on the day; the Ramadan countdown; all in Arabic and English, each at most once a day, stale ones dropped silently. **The big limit, by design:** on the web they fire only while the app is open in a tab (and in the extension, only while the browser is running). A PWA cannot be woken by the system without a push server, and the zero-server rule rules that out — it is the single biggest gap between this and a native app. Not built: desktop (Tauri) and phone (Capacitor) apps, which *would* schedule real background notifications.
 
-**Worth adding, in order:** (1) ✅ **per-prayer and per-observance on/off, "N minutes before", snooze** — done 2026-12-27, see "Reminder controls" above; (2) ✅ **Friday (Jumu'ah)** — done 2026-12-27, see "Friday reminder" above: a weekly reminder for Surat al-Kahf, salawat and going early; (3) ✅ **a "finish your adhkar" nudge** — done 2026-12-27, see "Finish your azkar" above: possible because the app knows whether today's morning/evening list is done (gentle, once, no streak-shaming); (4) **adhan sound** as an option; (5) the real fix for closed-app notifications: a free serverless push relay (Web Push needs a small server to hold subscriptions) — a deliberate departure from "zero servers", so it needs a decision, not a default.
+**Worth adding, in order:** (1) ✅ **per-prayer and per-observance on/off, "N minutes before", snooze** — done 2026-12-27, see "Reminder controls" above; (2) ✅ **Friday (Jumu'ah)** — done 2026-12-27, see "Friday reminder" above: a weekly reminder for Surat al-Kahf, salawat and going early; (3) ✅ **a "finish your adhkar" nudge** — done 2026-12-27, see "Finish your azkar" above: possible because the app knows whether today's morning/evening list is done (gentle, once, no streak-shaming); (4) ✅ **adhan sound** as an option — done 2026-12-27, see "Adhan sound" above; (5) the real fix for closed-app notifications: a free serverless push relay (Web Push needs a small server to hold subscriptions) — a deliberate departure from "zero servers", so it needs a decision, not a default.
 
 ## Testing strategy — ✅ framework in place, coverage ongoing
 
@@ -598,6 +632,7 @@ One framework everywhere: **Vitest**, with `@testing-library/react` + `jsdom` fo
 - **E2E/browser testing** — Playwright's Chromium is blocked locally, but the installed Chrome works (see "Visual verification"), so a Playwright run with `channel: "chrome"` is likely to work here too — untried. Not yet in CI. Real gap, deferred not abandoned.
 - **Observance reminders: no "N days before"** — each can be switched on or off (Settings page), but the timing is fixed: the evening before, and the day itself for some.
 - **Snooze on a real notification** — not yet pressed by hand in the installed PWA or the loaded extension (see "Reminder controls").
+- **Adhan** — no Fajr recording, and not yet heard at a real prayer time (see "Adhan sound").
 - **Further translations** — one English translation (Saheeh International) is fetched and wired in; other languages/editions are still unfetched (tafsir is done — roadmap step 5). Multi-translation remains a Phase 2 item.
 - **Tafsir offline** — only tafsir already read is available offline (service-worker cache); there's no "download this tafsir for offline" bulk option yet.
 

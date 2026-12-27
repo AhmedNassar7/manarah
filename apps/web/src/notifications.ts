@@ -72,7 +72,10 @@ function takeSnoozeFromUrl(): string | null {
  */
 let queue: Promise<void> = Promise.resolve();
 function enqueue(task: () => Promise<void>): void {
-  const locked = () => (navigator.locks ? navigator.locks.request("manarah-notifications", task) : task());
+  const locked = async () => {
+    if (navigator.locks) await navigator.locks.request("manarah-notifications", task);
+    else await task();
+  };
   queue = queue.then(locked).catch((error: unknown) => console.error("Notification check failed", error));
 }
 

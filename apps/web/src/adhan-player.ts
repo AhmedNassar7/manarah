@@ -94,9 +94,21 @@ export function stopAdhan(): void {
   audio?.pause();
 }
 
-/** Fetches the recording ahead of time, so the service worker has it and it plays without a connection. */
+/** The service worker's cache for the recording (vite.config.ts). */
+const CACHE = "adhan";
+
+/**
+ * Downloads the recording ahead of time, so it plays without a connection. It
+ * goes straight into the cache: on a first visit the service worker does not
+ * handle this page's requests yet, so an ordinary fetch would not be kept.
+ */
 export function prepareAdhan(): void {
-  void navigator.serviceWorker?.ready.then(() => fetch(src())).catch(() => {});
+  void navigator.serviceWorker?.ready
+    .then(async () => {
+      const cache = await caches.open(CACHE);
+      if (!(await cache.match(src()))) await cache.add(src());
+    })
+    .catch(() => {});
 }
 
 function subscribe(listener: () => void) {

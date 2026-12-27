@@ -4680,6 +4680,25 @@ button,
   cursor: pointer;
 }
 
+/* Phones: the title gets the whole line, with the volume (or "Play adhan") under it. */
+@media (max-width: 480px) {
+  .adhan-bar {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .adhan-bar-stop {
+    order: 1;
+  }
+
+  .adhan-bar > .adhan-bar-volume,
+  .adhan-bar > .settings-button {
+    order: 2;
+    flex: 1 0 100%;
+    justify-content: center;
+  }
+}
+
 /* ---------- Rating and feedback ---------- */
 
 .feedback-form {
