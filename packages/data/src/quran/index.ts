@@ -1,4 +1,5 @@
 import type {
+  HifzPart,
   Reciter,
   Surah,
   TafsirEdition,
@@ -10,6 +11,7 @@ import type {
   VerseRef,
 } from "@manarah/core";
 import {
+  buildHifzParts,
   buildQuranSearchIndex,
   pickRandomVerse,
   searchQuranIndex,
@@ -137,6 +139,14 @@ function loadMetadata(): Promise<VerseLocation[]> {
 export async function getVerseLocation(surah: number, ayah: number): Promise<VerseLocation | undefined> {
   const metadata = await loadMetadata();
   return metadata.find((m) => m.surah === surah && m.ayah === ayah);
+}
+
+let hifzPartsPromise: Promise<HifzPart[]> | null = null;
+
+/** The whole Quran divided into the parts memorization review works with. */
+export function getHifzParts(): Promise<HifzPart[]> {
+  hifzPartsPromise ??= loadMetadata().then(buildHifzParts);
+  return hifzPartsPromise;
 }
 
 /** The first verse belonging to the given juz' (1-30) — where a "jump to Juz' N" navigation choice should land. */

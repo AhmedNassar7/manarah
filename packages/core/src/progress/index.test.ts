@@ -275,7 +275,7 @@ describe("normalizeProgress", () => {
     });
     expect(cleaned.points).toBe(0);
     expect(cleaned.badges).toEqual(["first-prayer"]);
-    expect(cleaned.days).toEqual({ "2026-11-01": { prayers: ["fajr"], azkar: 3, quizCorrect: 0, quizAnswered: 0, tasbih: 0 } });
+    expect(cleaned.days).toEqual({ "2026-11-01": { prayers: ["fajr"], azkar: 3, quizCorrect: 0, quizAnswered: 0, tasbih: 0, hifz: 0 } });
   });
 });
 
@@ -316,5 +316,29 @@ describe("tasbih milestones", () => {
   it("is kept when saved progress is loaded", () => {
     const state = turn(emptyProgress()).state;
     expect(normalizeProgress(JSON.parse(JSON.stringify(state))).days["2026-11-05"].tasbih).toBe(1);
+  });
+});
+
+describe("memorization reviews", () => {
+  const noon = new Date(2026, 11, 27, 12);
+  const review = (state: ProgressState, done = true) => applyEvent(state, { type: "hifz-review", done }, noon);
+
+  it("earns points, keeps the streak, and leads to its badge", () => {
+    let state = review(emptyProgress()).state;
+    expect(state.points).toBe(POINTS.hifzReview);
+    expect(currentStreak(state, noon)).toBe(1);
+    for (let i = 0; i < 9; i++) state = review(state).state;
+    expect(state.badges).toContain("hifz-10");
+  });
+
+  it("undoing one takes back exactly what it gave, before and beyond the daily cap", () => {
+    expect(review(review(emptyProgress()).state, false).state).toMatchObject({ points: 0 });
+    expect(review(emptyProgress(), false).pointsDelta).toBe(0);
+    let state = emptyProgress();
+    for (let i = 0; i < DAILY_CAPS.hifzReview; i++) state = review(state).state;
+    const over = review(state);
+    expect(over.pointsDelta).toBe(0);
+    expect(review(over.state, false).pointsDelta).toBe(0);
+    expect(review(state, false).pointsDelta).toBe(-POINTS.hifzReview);
   });
 });

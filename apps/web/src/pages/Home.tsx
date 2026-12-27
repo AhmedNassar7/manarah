@@ -1,16 +1,20 @@
 import { Link } from "react-router-dom";
 import {
   currentHijriDate,
+  dayKey,
+  hifzToday,
   todaysRecord,
   qiblaBearing,
   qiblaDistanceKm,
   toCalendarDate,
   type Coordinates,
   type DailyPrayerTimes,
+  type HifzState,
   type ProgressPrayer,
   type ProgressState,
 } from "@manarah/core";
 import { HISTORICAL_EVENTS } from "@manarah/data";
+import { useHifzParts } from "../hifz-parts.js";
 import { useTransitionLink } from "../view-transition.js";
 import { todaysMaghrib } from "./CalendarPage.js";
 import {
@@ -35,6 +39,7 @@ export interface HomeProps {
   heading: number | undefined;
   hijriAdjustment: number;
   progress: ProgressState;
+  hifz: HifzState;
   onPrayerToggle: (prayer: ProgressPrayer, done: boolean) => void;
 }
 
@@ -42,6 +47,7 @@ const QUICK_LINKS = [
   { to: "/prayer", icon: "mosque", labelKey: "app.sectionPrayer", hue: "prayer" },
   { to: "/qibla", icon: "qibla", labelKey: "app.sectionQibla", hue: "qibla" },
   { to: "/quran", icon: "quran", labelKey: "app.sectionQuran", hue: "quran" },
+  { to: "/hifz", icon: "hifz", labelKey: "app.sectionHifz", hue: "hifz" },
   { to: "/hadith", icon: "hadith", labelKey: "app.sectionHadith", hue: "hadith" },
   { to: "/calendar", icon: "calendar", labelKey: "app.sectionCalendar", hue: "calendar" },
   { to: "/zakat", icon: "zakat", labelKey: "app.sectionZakat", hue: "zakat" },
@@ -60,12 +66,31 @@ function QuickLink({ link, label }: { link: (typeof QUICK_LINKS)[number]; label:
   );
 }
 
+/** Today's memorization review, for those who use it: how many pages are left, and the way there. */
+function HifzReminder({ hifz, now }: { hifz: HifzState; now: Date }) {
+  const { t } = useTranslation();
+  const onClick = useTransitionLink("/hifz");
+  const used = Object.keys(hifz.parts).length > 0;
+  const parts = useHifzParts(used);
+  if (!used || !parts) return null;
+  const { totalPages, donePages } = hifzToday(hifz, parts, dayKey(now));
+  if (totalPages === 0) return null;
+  const left = totalPages - donePages;
+  return (
+    <Link to="/hifz" className="card hifz-home" data-hue="hifz" onClick={onClick}>
+      <Icon name="hifz" size={24} />
+      <span>{left > 0 ? t("hifz.homeLeft", { count: left }) : t("hifz.done")}</span>
+      <Icon name="chevron-right" size={16} />
+    </Link>
+  );
+}
+
 /**
  * The landing page: the day's sky with the next prayer, the day's timetable,
  * the Ramadan countdown and the Qibla — then a way into every other section
  * (the tiles show on phones; on desktop the sidebar already does that job).
  */
-export function Home({ locationSummary, coordinates, times, tomorrowsFajr, heading, hijriAdjustment, progress, onPrayerToggle }: HomeProps) {
+export function Home({ locationSummary, coordinates, times, tomorrowsFajr, heading, hijriAdjustment, progress, hifz, onPrayerToggle }: HomeProps) {
   const { t } = useTranslation();
   const now = new Date();
   const hijri = currentHijriDate(now, { maghrib: todaysMaghrib(times, now), adjustment: hijriAdjustment });
@@ -86,6 +111,7 @@ export function Home({ locationSummary, coordinates, times, tomorrowsFajr, headi
         {times && <PrayerTimesList todaysTimes={times} tracking={{ done: todaysRecord(progress, now).prayers, onToggle: onPrayerToggle }} />}
         <div className="home-side">
           <ProgressCard progress={progress} today={now} />
+          <HifzReminder hifz={hifz} now={now} />
           <RamadanCountdown todayCivil={toCalendarDate(now)} adjustment={hijriAdjustment} />
           <OnThisDay events={HISTORICAL_EVENTS} todayCivil={toCalendarDate(now)} adjustment={hijriAdjustment} upcomingCount={1} />
           {coordinates && (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arabicVerseCount, DICTIONARIES_FOR_TESTING, formatVerseCount, translate } from "./translations.js";
+import { arabicVerseCount, DICTIONARIES_FOR_TESTING, formatDays, formatVerseCount, translate } from "./translations.js";
 
 describe("translate", () => {
   it("returns the string for the given language", () => {
@@ -54,6 +54,15 @@ describe("arabicVerseCount", () => {
   it("reverts to the singular noun for 11+", () => {
     expect(arabicVerseCount(11)).toBe("11 آية");
     expect(arabicVerseCount(286)).toBe("286 آية");
+  });
+});
+
+describe("formatDays", () => {
+  it("agrees with the number in both languages", () => {
+    expect([1, 7].map((n) => formatDays("en", n))).toEqual(["1 day", "7 days"]);
+    expect([1, 2, 3, 10, 11, 99, 100, 103, 121].map((n) => formatDays("ar", n))).toEqual([
+      "يوم واحد", "يومين", "3 أيام", "10 أيام", "11 يومًا", "99 يومًا", "100 يوم", "103 أيام", "121 يومًا",
+    ]);
   });
 });
 

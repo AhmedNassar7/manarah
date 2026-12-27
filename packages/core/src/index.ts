@@ -26,3 +26,4 @@ export * from "./install/index.js";
 export * from "./install/nudge.js";
 export * from "./radio/index.js";
 export * from "./quiz/index.js";
+export * from "./hifz/index.js";

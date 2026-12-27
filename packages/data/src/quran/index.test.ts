@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   getAllVerses,
+  getHifzParts,
   getJuzStart,
   getPageStart,
   getRandomVerse,
@@ -217,5 +218,30 @@ describe("searchQuran (against the real corpus)", () => {
 
   it("throws on an unknown translation edition rather than silently searching nothing", async () => {
     await expect(searchQuran("mercy", "xx.nope")).rejects.toThrow(/Unknown translation edition/);
+  });
+});
+
+describe("memorization parts", () => {
+  it("cover every verse exactly once, in order, each on one page of one juz'", async () => {
+    const parts = await getHifzParts();
+    const verses = await getAllVerses();
+    const covered = parts.flatMap((p) => Array.from({ length: p.toAyah - p.fromAyah + 1 }, (_, i) => `${p.surah}:${p.fromAyah + i}`));
+    expect(covered).toEqual(verses.map((v) => `${v.surah}:${v.ayah}`));
+    expect(new Set(parts.map((p) => p.id)).size).toBe(parts.length);
+    expect(new Set(parts.map((p) => p.page)).size).toBe(PAGE_COUNT);
+    expect(new Set(parts.map((p) => p.juz)).size).toBe(JUZ_COUNT);
+    for (const p of parts) {
+      expect(await getVerseLocation(p.surah, p.fromAyah)).toMatchObject({ page: p.page, juz: p.juz });
+      expect(await getVerseLocation(p.surah, p.toAyah)).toMatchObject({ page: p.page, juz: p.juz });
+    }
+  });
+
+  it("keep the surahs of the last page apart", async () => {
+    const last = (await getHifzParts()).filter((p) => p.page === PAGE_COUNT);
+    expect(last.map((p) => [p.surah, p.fromAyah, p.toAyah])).toEqual([
+      [112, 1, 4],
+      [113, 1, 5],
+      [114, 1, 6],
+    ]);
   });
 });

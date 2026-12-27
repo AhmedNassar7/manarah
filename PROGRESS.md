@@ -117,7 +117,7 @@ Orchestration logic that glues a pure decision function to a platform API is ref
 - [x] Bundle size: verse text and city list lazy `import()`-loaded per-surah/on-search, keeping PWA precache under Workbox's default 2MB-per-file limit (verified by direct bundle inspection)
 - [x] CI: `ci.yml` (typecheck + test + both builds on every push/PR), `deploy-web.yml` (tests gate the Pages deploy)
 
-**Test count**: 1,303 tests passing across all 4 packages (`core` 480, `storage` 17, `data` 172, `ui` 634), as of 2026-12-27, plus `pnpm typecheck` clean (it is CI's first step) and both `pnpm --filter web build` and `pnpm --filter extension build` succeeding.
+**Test count**: 1,340 tests passing across all 4 packages (`core` 504, `storage` 17, `data` 174, `ui` 645), as of 2026-12-27, plus `pnpm typecheck` clean (it is CI's first step) and both `pnpm --filter web build` and `pnpm --filter extension build` succeeding.
 
 ### Prayer / Qibla / Azkar polish — ✅ done (2026-09-30, on request)
 
@@ -129,7 +129,7 @@ Orchestration logic that glues a pure decision function to a platform API is ref
 
 - [ ] Azkar engine v2: richer customization — 🚧 per-category remap ✅ (Phase 1), per-prayer and per-observance on/off, early reminders and snooze ✅ done 2026-12-27 (see "Reminder controls" below). Still open: custom dua playlists, notification style choice
 - [x] Radio module: live Quran stations (172, from MP3Quran.net's catalogue incl. Saudi Quran Radio), keeps playing across pages, lock-screen controls — ✅ done 2026-11-07 (web; see "Radio" below). *Not in the extension yet.*
-- [ ] Memorization mode: recite and the mushaf page follows you word by word — **planned in detail under "Recitation follow-along" below** (added 2026-11-14; replaces the earlier `MediaRecorder`/`SpeechRecognition` idea with Quran Lab's on-device model and quran.ws mushaf pages). Hifz progress dashboard still part of it
+- [ ] Memorization mode: recite and the mushaf page follows you word by word — **planned in detail under "Recitation follow-along" below** (added 2026-11-14; replaces the earlier `MediaRecorder`/`SpeechRecognition` idea with Quran Lab's on-device model and quran.ws mushaf pages). **Reviewing what is already memorized: ✅ done 2026-12-27, see "Memorization review" below**
 - [ ] Multi-translation library, offline audio downloads cached in IndexedDB *(multi-tafsir: ✅ done via reader roadmap step 5 — Jalalayn isn't on Quran.com's API, so not included)*
 - [ ] Desktop: Tauri build wired up, system tray + native azan notifications
 - [ ] Mobile: Capacitor build wired up, native notifications + home-screen install polish
@@ -578,6 +578,7 @@ The full adhan at prayer time, as an option. `UserSettings.adhanSound`, **off by
 - **Two open tabs:** one adhan and one set of notifications. The check now runs under a browser lock (`navigator.locks`).
 - **Not in the extension:** its background worker cannot play sound without an extra offscreen page.
 - **Verified** in Chrome on the built app with a shifted clock: Listen, stop, pausing other audio both ways, blocked then played with a tap while the server was down, silent 10 minutes late, two tabs, 360 px. **Not verified:** anyone listening to the recording from start to end, a real prayer time, iPhone Safari. The Arabic spelling of the muezzin's name (عاقب عزيز) is a transliteration, to be confirmed.
+- **Well-known voices (Mishary Alafasy, Yasser Al-Dosari…), asked for 2026-12-27:** no recording found that may be used. AlAdhan offers three adhans by Alafasy for download, but [its terms](https://aladhan.com/credits-and-terms) say all audio files keep their owners' copyright and that it gives no permission for any specific use. No openly licensed adhan by Al-Dosari turned up. Two ways forward, for the owner to choose: ask the reciters' offices for written permission, or let each person pick an adhan file **from their own device** (with a separate one for Fajr), which the app would keep only there.
 
 ## Ideas from Prayer Now and Tarteel — ⬜ for the owner to choose from (2026-12-27)
 
@@ -585,7 +586,7 @@ Read from their public pages, not from using the apps. **Ideas only:** Prayer No
 
 | Idea | Seen in | Fit here |
 |---|---|---|
-| **Hifz review plan**: mark what is memorised, see what is due today, grade yourself, weak pages come back sooner | Tarteel's second most requested feature (4.5K votes, in progress there) | **Suggested next.** No key, server or microphone needed, and "Follow-along" can later do the grading. Belongs to Phase 2's memorization mode |
+| ✅ **Hifz review plan** (done 2026-12-27, see "Memorization review" below): mark what is memorised, see what is due today, grade yourself, weak pages come back sooner | Tarteel's second most requested feature (4.5K votes, in progress there) | No key, server or microphone needed, and "Follow-along" can later do the grading. Belongs to Phase 2's memorization mode |
 | Ramadan timetable for the month, with suhoor and iftar reminders | Prayer Now | Good; the times are already computed |
 | Monday/Thursday and White Days fasting reminders, night prayer reminder | Prayer Now | Good, small; sources to be checked first, like the Friday reminder |
 | Iqama reminder, N minutes after the adhan | Prayer Now | Good, small; the person sets the minutes, since each mosque differs |
@@ -597,6 +598,19 @@ Read from their public pages, not from using the apps. **Ideas only:** Prayer No
 | Shared khatmah and duas | Prayer Now | No: needs a server and accounts |
 
 **Useful for "Recitation follow-along":** Tarteel's users ask for tajweed mistakes (5.4K votes), working offline (4.0K), a web version (1.2K) and a pause of 2–3 seconds before a mistake is counted (951). The last one belongs in step 4 (word verdicts). Tarteel also published a draft open format for describing recitation letter by letter ([Quran Recitation Format](https://tarteel.ai/blog/quran-recitation-format/), 2026-12-23); worth reading before choosing how step 7 stores mistakes.
+
+## Memorization review — ✅ done, web only (2026-12-27, on request)
+
+`#/hifz` ("Memorize" / «الحفظ»). The person marks what they know by heart; each day the app picks pages to go over; they recite, uncover the text, and say how it went. That answer decides when the page comes back. **The app does not listen and does not judge** — every grade is the person's own, and the page says that it does not replace reciting to a teacher.
+
+- **What is reviewed:** a *part* — one page of the Madani mushaf, divided where a surah or a juz' changes on it (665 parts on 604 pages, derived from the verse metadata already bundled). So knowing al-Ikhlas is not taken as knowing the whole last page. The day's amount is counted in pages; surahs sharing a page come together and count once.
+- **When a part comes back** (`packages/core/hifz`, pure): needs work → tomorrow. A few mistakes → 3 days the first time, then half its last rest. Smooth → 7 days the first time, then twice as long as it really lasted, up to 30 days. A late review that was still smooth gets full credit; an early one doesn't stretch the gap. These numbers are our own simple rule, not taken from a study or from a hifz tradition.
+- **When there is too much for the day:** the most overdue *for its own rest* goes first, and that measure keeps growing, so nothing waits for ever. If one round takes longer than a month at the chosen amount, the 30-day limit grows to one round. Simulated over about four years: with the whole Quran at 5 pages a day, all of it had been reviewed after 219 days when always smooth, 288 with one review in ten weak and two in ten with mistakes. One round is 121 days at best, and the page says "at least".
+- **The review card:** text covered; the verse before is shown as the cue; uncover verse by verse or all at once. Grades appear only when everything is uncovered, each saying when the page would return. Undo for the last step. Finished means finished until tomorrow, with "Review one more page" if wanted.
+- **Adding:** a whole surah, a whole juz', or single parts inside an opened juz', which also shows how firm each one is.
+- **Elsewhere:** Home shows how many pages are left today, only to people who use it. A review earns 5 points **whatever the grade**, so honesty costs nothing, counts for the streak, and has two badges (10, 100). Saved under `manarah:hifz`, so the JSON backup covers it.
+- **Verified** in Chrome on the built app with a shifted clock: adding a surah and a juz', a full day, the next day after a reload, opening a part in the reader, English and Arabic, light and dark, no sideways scrolling at 1360, 360 and 320 px, the whole Quran added (slowest step 16 ms). **Not verified:** anyone using it for real weeks; the Arabic wording, by a native speaker.
+- **Not done:** a daily reminder notification; listening to a part from the card; learning new pages (this is only for what is already memorized). When "Recitation follow-along" exists it can suggest the grade: `gradeHifzPart` takes it from anywhere.
 
 ## Notifications — where it stands and what is worth adding (2026-11-05)
 

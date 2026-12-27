@@ -15,7 +15,10 @@ import {
   normalizeTasbih,
   setCounts as setAzkarCounts,
   clampHijriAdjustment,
+  emptyHifz,
   emptyProgress,
+  HIFZ_STORAGE_KEY,
+  normalizeHifz,
   normalizeProgress,
   PROGRESS_STORAGE_KEY,
   clampReaderFontStep,
@@ -37,6 +40,7 @@ import {
   type City,
   type Coordinates,
   type DailyPrayerTimes,
+  type HifzState,
   type Language,
   type PrayerTimesSettings,
   type ProgressEvent,
@@ -84,6 +88,7 @@ import { QiblaPage } from "./pages/QiblaPage.js";
 import { CalendarPage } from "./pages/CalendarPage.js";
 import { ChallengePage } from "./pages/ChallengePage.js";
 import { RadioPage } from "./pages/RadioPage.js";
+import { HifzPage } from "./pages/HifzPage.js";
 import { HadithPage } from "./pages/HadithPage.js";
 import { QuranPage } from "./pages/QuranPage.js";
 import { SettingsPage } from "./pages/SettingsPage.js";
@@ -128,6 +133,7 @@ export function App() {
   const [toast, setToast] = useState<{ message: string; id: number } | undefined>(undefined);
   const dismissToast = useCallback(() => setToast(undefined), []);
   const [tasbih, setTasbih] = useState<TasbihState>(emptyTasbih);
+  const [hifz, setHifz] = useState<HifzState>(emptyHifz);
   const [radio, setRadio] = useState<RadioState>(emptyRadio);
   const [azkarProgress, setAzkarProgress] = useState<AzkarProgressState>(() => emptyAzkarProgress(new Date()));
 
@@ -141,11 +147,13 @@ export function App() {
       const storedProgress = normalizeProgress(await store.get<unknown>(PROGRESS_STORAGE_KEY));
       const storedTasbih = await store.get<unknown>(TASBIH_STORAGE_KEY);
       const storedAzkar = await store.get<unknown>(AZKAR_PROGRESS_STORAGE_KEY);
+      const storedHifz = await store.get<unknown>(HIFZ_STORAGE_KEY);
       const storedRadio = await store.get<unknown>(RADIO_STORAGE_KEY);
       if (cancelled) return;
       progressRef.current = storedProgress;
       setProgress(storedProgress);
       setTasbih(normalizeTasbih(storedTasbih));
+      setHifz(normalizeHifz(storedHifz));
       setRadio(pruneRadio(normalizeRadio(storedRadio), RADIO_STATIONS));
       setAzkarProgress(normalizeAzkarProgress(storedAzkar, new Date()));
       setSettings(stored);
@@ -476,6 +484,11 @@ export function App() {
     void store.set(TASBIH_STORAGE_KEY, next);
   }
 
+  function handleHifzChange(next: HifzState) {
+    setHifz(next);
+    void store.set(HIFZ_STORAGE_KEY, next);
+  }
+
   function handleRadioChange(next: RadioState) {
     setRadio(next);
     void store.set(RADIO_STORAGE_KEY, next);
@@ -522,6 +535,7 @@ export function App() {
                   heading={heading}
                   hijriAdjustment={settings.hijriAdjustment}
                   progress={progress}
+                  hifz={hifz}
                   onPrayerToggle={handlePrayerToggle}
                 />
               }
@@ -635,6 +649,18 @@ export function App() {
             <Route
               path="/tasbih"
               element={<TasbihPage state={tasbih} onChange={handleTasbihChange} onMilestone={() => award({ type: "tasbih-milestone" })} />}
+            />
+            <Route
+              path="/hifz"
+              element={
+                <HifzPage
+                  state={hifz}
+                  onChange={handleHifzChange}
+                  onReview={(done) => award({ type: "hifz-review", done })}
+                  onNavigate={handleQuranNavigate}
+                  readerFontStep={settings.readerFontStep}
+                />
+              }
             />
             <Route path="/radio" element={<RadioPage state={radio} onChange={handleRadioChange} />} />
             <Route

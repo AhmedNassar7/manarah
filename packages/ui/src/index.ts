@@ -26,6 +26,7 @@ export * from "./ThemePicker.js";
 export * from "./FeedbackForm.js";
 export * from "./ProgressCard.js";
 export * from "./QuizGame.js";
+export * from "./HifzPlan.js";
 export * from "./Toast.js";
 export * from "./TasbihCounter.js";
 export * from "./VirtueDropdown.js";

@@ -1,7 +1,7 @@
 /**
  * Personal progress: points, a daily streak, levels and badges for the good
- * habits the app can see — marking prayers as prayed, completing a dhikr, and
- * answering quiz questions correctly. It is deliberately *personal*: kept on
+ * habits the app can see — marking prayers as prayed, completing a dhikr,
+ * reviewing memorized Quran, and answering quiz questions correctly. It is deliberately *personal*: kept on
  * the device, never ranked against anyone, no leaderboard and no pressure —
  * its only job is a little encouragement to keep going.
  *
@@ -21,10 +21,12 @@ export const POINTS = {
   azkar: 2,
   quizCorrect: 5,
   tasbihMilestone: 3,
+  /** The same whatever the grade: reviewing is what counts, and an honest "needs work" must never cost anything. */
+  hifzReview: 5,
 } as const;
 
 /** Per-day limits on the repeatable ones, so points reward steady practice rather than tapping the same dhikr for hours. */
-export const DAILY_CAPS = { azkar: 20, quizCorrect: 20, tasbihMilestone: 10 } as const;
+export const DAILY_CAPS = { azkar: 20, quizCorrect: 20, tasbihMilestone: 10, hifzReview: 20 } as const;
 
 export interface DayRecord {
   prayers: ProgressPrayer[];
@@ -34,6 +36,8 @@ export interface DayRecord {
   quizAnswered: number;
   /** Full turns of the tasbih ring (every 33 counts). */
   tasbih: number;
+  /** Parts of the Quran reviewed from memory. */
+  hifz: number;
 }
 
 export interface ProgressState {
@@ -48,7 +52,7 @@ export function emptyProgress(): ProgressState {
   return { points: 0, days: {}, badges: [] };
 }
 
-const emptyDay = (): DayRecord => ({ prayers: [], azkar: 0, quizCorrect: 0, quizAnswered: 0, tasbih: 0 });
+const emptyDay = (): DayRecord => ({ prayers: [], azkar: 0, quizCorrect: 0, quizAnswered: 0, tasbih: 0, hifz: 0 });
 
 /** The local calendar day of `date`, as "YYYY-MM-DD". */
 export function dayKey(date: Date): string {
@@ -80,6 +84,7 @@ export function normalizeProgress(value: unknown): ProgressState {
         quizCorrect: isCount(e.quizCorrect) ? e.quizCorrect : 0,
         quizAnswered: isCount(e.quizAnswered) ? e.quizAnswered : 0,
         tasbih: isCount(e.tasbih) ? e.tasbih : 0,
+        hifz: isCount(e.hifz) ? e.hifz : 0,
       };
     }
   }
@@ -89,7 +94,7 @@ export function normalizeProgress(value: unknown): ProgressState {
 
 /** A day counts towards the streak if anything good was done on it. */
 export function isActiveDay(day: DayRecord | undefined): boolean {
-  return !!day && (day.prayers.length > 0 || day.azkar > 0 || day.quizCorrect > 0 || day.tasbih > 0);
+  return !!day && (day.prayers.length > 0 || day.azkar > 0 || day.quizCorrect > 0 || day.tasbih > 0 || day.hifz > 0);
 }
 
 /**
@@ -163,6 +168,8 @@ export const BADGES: ReadonlyArray<{ id: string; earned: (state: ProgressState) 
   { id: "azkar-100", earned: (s) => total(s, (d) => d.azkar) >= 100 },
   { id: "quiz-10", earned: (s) => total(s, (d) => d.quizCorrect) >= 10 },
   { id: "tasbih-10", earned: (s) => total(s, (d) => d.tasbih) >= 10 },
+  { id: "hifz-10", earned: (s) => total(s, (d) => d.hifz) >= 10 },
+  { id: "hifz-100", earned: (s) => total(s, (d) => d.hifz) >= 100 },
   { id: "points-100", earned: (s) => s.points >= 100 },
   { id: "points-500", earned: (s) => s.points >= 500 },
 ];
@@ -174,7 +181,8 @@ export type ProgressEvent =
   | { type: "prayer"; prayer: ProgressPrayer; done: boolean }
   | { type: "azkar-completed" }
   | { type: "quiz-answer"; correct: boolean }
-  | { type: "tasbih-milestone" };
+  | { type: "tasbih-milestone" }
+  | { type: "hifz-review"; done: boolean };
 
 /** What to say after an event — the UI turns it into a message in the user's language. */
 export type EncouragementKind = "prayer" | "all-five" | "azkar" | "tasbih" | "quiz-correct" | "quiz-wrong" | "streak" | "badge" | "none";
@@ -232,6 +240,15 @@ export function applyEvent(previous: ProgressState, event: ProgressEvent, now: D
     if (before.tasbih < DAILY_CAPS.tasbihMilestone) {
       pointsDelta = POINTS.tasbihMilestone;
       encouragement = "tasbih";
+    }
+  } else if (event.type === "hifz-review") {
+    // No message of its own: the review screen already says what happens next. Undoing one takes back exactly what it gave.
+    if (event.done) {
+      state = withDay(state, key, (d) => ({ ...d, hifz: d.hifz + 1 }));
+      if (before.hifz < DAILY_CAPS.hifzReview) pointsDelta = POINTS.hifzReview;
+    } else if (before.hifz > 0) {
+      state = withDay(state, key, (d) => ({ ...d, hifz: d.hifz - 1 }));
+      if (before.hifz <= DAILY_CAPS.hifzReview) pointsDelta = -POINTS.hifzReview;
     }
   } else {
     state = withDay(state, key, (d) => ({

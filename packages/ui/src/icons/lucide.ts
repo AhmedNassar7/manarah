@@ -77,6 +77,7 @@ export const LUCIDE_ICONS = {
   "moon-star": [["path", {"d":"M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9"}], ["path", {"d":"M20 3v4"}], ["path", {"d":"M22 5h-4"}]], // lucide: moon-star
   "minus": [["path", {"d":"M5 12h14"}]], // lucide: minus
   "plus": [["path", {"d":"M5 12h14"}], ["path", {"d":"M12 5v14"}]], // lucide: plus
+  "hifz": [["path", {"d":"M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"}], ["path", {"d":"m9 9.5 2 2 4-4"}]], // lucide: book-check
   "chevron-left": [["path", {"d":"m15 18-6-6 6-6"}]], // lucide: chevron-left
   "chevron-right": [["path", {"d":"m9 18 6-6-6-6"}]], // lucide: chevron-right
 } satisfies Record<string, IconNode>;
