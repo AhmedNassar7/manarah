@@ -1,7 +1,10 @@
+import { Link } from "react-router-dom";
 import { currentHijriDate, type Coordinates, type DailyPrayerTimes, type PrayerTimesSettings } from "@manarah/core";
 import { todaysMaghrib } from "./CalendarPage.js";
 import { CALCULATION_METHODS } from "@manarah/data";
+import { useTransitionLink } from "../view-transition.js";
 import {
+  Icon,
   LocationSummary,
   PrayerHero,
   PrayerSettingsEditor,
@@ -18,6 +21,21 @@ export interface PrayerPageProps {
   prayerTimesSettings: PrayerTimesSettings;
   onPrayerSettingsChange: (settings: PrayerTimesSettings) => void;
   hijriAdjustment: number;
+}
+
+function RamadanLink() {
+  const { t } = useTranslation();
+  const onClick = useTransitionLink("/prayer/ramadan");
+  return (
+    <Link to="/prayer/ramadan" className="card ramadan-link" onClick={onClick}>
+      <Icon name="moon-star" size={24} />
+      <span>
+        {t("ramadan.timetable")}
+        <small>{t("ramadan.timetableHint")}</small>
+      </span>
+      <Icon name="chevron-right" size={16} />
+    </Link>
+  );
 }
 
 export function PrayerPage({
@@ -47,6 +65,7 @@ export function PrayerPage({
                 hijri={currentHijriDate(now, { maghrib: todaysMaghrib(times, now), adjustment: hijriAdjustment })}
               />
               <PrayerTimesList todaysTimes={times} />
+              <RamadanLink />
             </div>
           )}
 

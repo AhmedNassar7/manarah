@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { ramadanStatus } from "@manarah/core";
 import { useTranslation } from "./i18n/index.js";
 import { Icon } from "./icons/Icon.js";
@@ -7,6 +8,8 @@ export interface RamadanCountdownProps {
   todayCivil: Date;
   /** The user's Hijri adjustment in days. */
   adjustment?: number;
+  /** A link to the month's timetable, where the app has one. */
+  link?: ReactNode;
 }
 
 /**
@@ -15,7 +18,7 @@ export interface RamadanCountdownProps {
  * calculated calendar (plus the user's adjustment), so the card says it's
  * expected, not announced.
  */
-export function RamadanCountdown({ todayCivil, adjustment = 0 }: RamadanCountdownProps) {
+export function RamadanCountdown({ todayCivil, adjustment = 0, link }: RamadanCountdownProps) {
   const { t, language } = useTranslation();
   const status = ramadanStatus(todayCivil, adjustment);
   const locale = language === "ar" ? "ar-u-nu-latn" : "en";
@@ -78,7 +81,10 @@ export function RamadanCountdown({ todayCivil, adjustment = 0 }: RamadanCountdow
           <p className="ramadan-card-note">{t("ramadan.eidWish")}</p>
         </div>
       )}
-      <p className="ramadan-card-caveat">{t("ramadan.caveat")}</p>
+      <div className="ramadan-card-foot">
+        <p className="ramadan-card-caveat">{t("ramadan.caveat")}</p>
+        {link}
+      </div>
     </section>
   );
 }

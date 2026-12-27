@@ -18,6 +18,7 @@ import {
   CitySearch,
   FridayReminderSetting,
   NightPrayerSetting,
+  SuhoorReminderSetting,
   WeeklyFastSetting,
   LanguageProvider,
   LanguageSwitcher,
@@ -61,7 +62,7 @@ export function Popup() {
 
       if (settings.coordinates) {
         setCoordinates(settings.coordinates);
-        setTimes(computePrayerTimes(settings.coordinates, new Date(), settings.prayerTimesSettings));
+        setTimes(computePrayerTimes(settings.coordinates, new Date(), settings.prayerTimesSettings, settings.hijriAdjustment));
         setTomorrowsFajr(tomorrowsFajrFor(settings.coordinates, settings.prayerTimesSettings));
       }
 
@@ -74,7 +75,7 @@ export function Popup() {
           const nextSettings: UserSettings = { ...latest, coordinates: nextCoordinates };
           await store.set(SETTINGS_STORAGE_KEY, nextSettings);
           setCoordinates(nextCoordinates);
-          setTimes(computePrayerTimes(nextCoordinates, new Date(), nextSettings.prayerTimesSettings));
+          setTimes(computePrayerTimes(nextCoordinates, new Date(), nextSettings.prayerTimesSettings, nextSettings.hijriAdjustment));
           setTomorrowsFajr(tomorrowsFajrFor(nextCoordinates, nextSettings.prayerTimesSettings));
         },
         (geoError) => {
@@ -96,7 +97,7 @@ export function Popup() {
     await store.set(SETTINGS_STORAGE_KEY, nextSettings);
     setError(null);
     setCoordinates(nextCoordinates);
-    setTimes(computePrayerTimes(nextCoordinates, new Date(), nextSettings.prayerTimesSettings));
+    setTimes(computePrayerTimes(nextCoordinates, new Date(), nextSettings.prayerTimesSettings, nextSettings.hijriAdjustment));
     setTomorrowsFajr(tomorrowsFajrFor(nextCoordinates, nextSettings.prayerTimesSettings));
   }
 
@@ -133,6 +134,7 @@ type ReminderChoices = Pick<
   | "prayerReminders"
   | "fridayReminder"
   | "weeklyFastReminder"
+  | "suhoorReminderMinutes"
   | "nightPrayerReminder"
   | "observanceReminders"
   | "mutedObservances"
@@ -189,6 +191,10 @@ function PopupBody({
         <WeeklyFastSetting
           enabled={reminders.weeklyFastReminder}
           onChange={(weeklyFastReminder) => onRemindersChange({ weeklyFastReminder })}
+        />
+        <SuhoorReminderSetting
+          minutes={reminders.suhoorReminderMinutes}
+          onChange={(suhoorReminderMinutes) => onRemindersChange({ suhoorReminderMinutes })}
         />
         <NightPrayerSetting
           enabled={reminders.nightPrayerReminder}

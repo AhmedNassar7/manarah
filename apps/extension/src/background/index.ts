@@ -69,7 +69,7 @@ async function updateBadge(): Promise<void> {
     return;
   }
 
-  const times = computePrayerTimes(settings.coordinates, new Date(), settings.prayerTimesSettings);
+  const times = computePrayerTimes(settings.coordinates, new Date(), settings.prayerTimesSettings, settings.hijriAdjustment);
   const badge = computeBadgeState(new Date(), times);
   await chrome.action.setBadgeText({ text: badge.text });
   await chrome.action.setBadgeBackgroundColor({ color: badge.color });

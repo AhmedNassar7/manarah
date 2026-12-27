@@ -8319,3 +8319,191 @@ select {
 .hifz-home > .icon:first-child {
   color: var(--hue);
 }
+
+/* ---------- Ramadan timetable ---------- */
+
+.ramadan-card-foot {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ramadan-card-link {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 4px;
+  color: #fff3cc;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* The whole card leads there; the words are what is read out. */
+.ramadan-card-foot:has(.ramadan-card-link) {
+  position: static;
+}
+
+.ramadan-card-link::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.ramadan-card-link:hover {
+  text-decoration: underline;
+}
+
+.ramadan-card-link:focus-visible {
+  outline: none;
+}
+
+.ramadan-card-link:focus-visible::after {
+  border-radius: 14px;
+  outline: 3px solid #ffd777;
+  outline-offset: -4px;
+}
+
+.ramadan-timetable-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 24px;
+}
+
+.ramadan-timetable-head h3,
+.ramadan-timetable-head p {
+  margin: 0;
+}
+
+.ramadan-timetable-head p {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.ramadan-fast {
+  display: flex;
+  gap: 28px;
+  margin: 0;
+}
+
+.ramadan-fast dt {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.ramadan-fast dd {
+  margin: 0;
+  color: var(--accent);
+  font-size: 1.5rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ramadan-start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  margin: 16px 0 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.ramadan-start p {
+  flex: 1 1 260px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.ramadan-table-scroll {
+  overflow-x: auto;
+}
+
+.ramadan-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.ramadan-table th,
+.ramadan-table td {
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+  white-space: nowrap;
+}
+
+.ramadan-table thead th {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  vertical-align: bottom;
+}
+
+.ramadan-table thead small {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+.ramadan-table tbody th {
+  font-weight: 400;
+}
+
+.ramadan-table tbody th strong {
+  display: inline-block;
+  min-width: 1.7em;
+}
+
+.ramadan-table tbody th span {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.ramadan-table tr[aria-current="date"] > * {
+  background: var(--accent-soft);
+}
+
+.ramadan-table tr[aria-current="date"] th span {
+  color: var(--ink);
+}
+
+.ramadan-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.ramadan-link > span {
+  flex: 1;
+}
+
+.ramadan-link small {
+  display: block;
+  color: var(--muted);
+}
+
+.ramadan-link > .icon:first-child {
+  color: var(--accent);
+}
+
+.suhoor-setting select {
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-page);
+  background: var(--surface-sunken);
+  color: var(--ink);
+  font-size: 0.85rem;
+}

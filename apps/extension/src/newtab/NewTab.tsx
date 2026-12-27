@@ -42,7 +42,7 @@ export function NewTab() {
       setLanguage(settings.language);
       if (!settings.coordinates) return;
       setCoordinates(settings.coordinates);
-      setTimes(computePrayerTimes(settings.coordinates, new Date(), settings.prayerTimesSettings));
+      setTimes(computePrayerTimes(settings.coordinates, new Date(), settings.prayerTimesSettings, settings.hijriAdjustment));
       const tomorrow = new Date();
       tomorrow.setDate(tomorrow.getDate() + 1);
       setTomorrowsFajr(computePrayerTimes(settings.coordinates, tomorrow, settings.prayerTimesSettings).fajr);

@@ -1,4 +1,5 @@
 import { CalculationMethod, Coordinates as AdhanCoordinates, Madhab, PrayerTimes } from "adhan";
+import { hijriDateOfCivilDay, RAMADAN, toCalendarDate } from "../hijri/index.js";
 
 export type CalculationMethodId =
   | "MuslimWorldLeague"
@@ -136,12 +137,20 @@ export function currentNight(coordinates: Coordinates, now: Date, settings: Pray
   return { lastThird: new Date(fajr.getTime() - (fajr.getTime() - maghrib.getTime()) / 3), fajr };
 }
 
+/** Umm al-Qura's Isha is 90 minutes after Maghrib, and 120 in Ramadan. The adhan library knows only the 90 and leaves Ramadan to its users. */
+const UMM_AL_QURA_RAMADAN_ISHA_MINUTES = 120;
+
+/** `hijriAdjustment` is the user's (see clampHijriAdjustment): it decides which days are Ramadan, which changes Isha for Umm al-Qura. */
 export function computePrayerTimes(
   coordinates: Coordinates,
   date: Date,
-  settings: PrayerTimesSettings
+  settings: PrayerTimesSettings,
+  hijriAdjustment = 0
 ): DailyPrayerTimes {
   const params = CalculationMethod[settings.method]();
+  if (settings.method === "UmmAlQura" && hijriDateOfCivilDay(toCalendarDate(date), hijriAdjustment).month === RAMADAN) {
+    params.ishaInterval = UMM_AL_QURA_RAMADAN_ISHA_MINUTES;
+  }
   params.madhab = settings.asrSchool === "Hanafi" ? Madhab.Hanafi : Madhab.Shafi;
 
   const times = new PrayerTimes(

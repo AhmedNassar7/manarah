@@ -99,6 +99,8 @@ export interface UserSettings {
   fridayReminder: boolean;
   /** Remind on Sunday and Wednesday evenings that tomorrow is a Monday or Thursday, for those who fast them. */
   weeklyFastReminder: boolean;
+  /** In Ramadan, how many minutes before Fajr to be reminded that suhoor is ending; 0 is off (see SUHOOR_LEAD_MINUTES). */
+  suhoorReminderMinutes: number;
   /** Notify when the last third of the night begins. */
   nightPrayerReminder: boolean;
   /** One gentle reminder a day for a morning or evening list that was started and left unfinished. */
@@ -140,6 +142,8 @@ export const DEFAULT_SETTINGS: UserSettings = {
   fridayReminder: true,
   /** Off until asked for: a habit people choose for themselves. */
   weeklyFastReminder: false,
+  /** Off until asked for: like the next, it comes at night. */
+  suhoorReminderMinutes: 0,
   /** Off until asked for: it comes in the middle of the night. */
   nightPrayerReminder: false,
   finishAzkarNudge: true,

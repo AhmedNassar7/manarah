@@ -6,9 +6,11 @@ import {
 } from "../azkar-engine/index.js";
 import { countsFor, listProgress, normalizeAzkarProgress, type AzkarProgressState } from "../azkar-progress/index.js";
 import {
+  daysInHijriMonth,
   hijriDateOfCivilDay,
   isFastingForbidden,
   observancesOn,
+  RAMADAN,
   ramadanStatus,
   toCalendarDate,
   type HijriDate,
@@ -44,6 +46,8 @@ export interface NotificationState {
   firedFriday: boolean;
   /** Whether this evening's "tomorrow is Monday/Thursday" was already handled. */
   firedWeeklyFast: boolean;
+  /** Whether this morning's suhoor reminder was already given. */
+  firedSuhoor: boolean;
   /** The last night whose night-prayer reminder was handled, as the date of the Fajr that ends it; survives midnight, as the night does. */
   handledNight: string;
   /** Category ids of unfinished lists already nudged about today. */
@@ -66,10 +70,12 @@ type LegacyNotificationState = Omit<
   | "snoozed"
   | "firedFriday"
   | "firedWeeklyFast"
+  | "firedSuhoor"
   | "handledNight"
   | "nudgedAzkar"
 > & {
   firedWeeklyFast?: boolean;
+  firedSuhoor?: boolean;
   handledNight?: string;
   nudgedAzkar?: string[];
   firedFriday?: boolean;
@@ -88,7 +94,8 @@ export type AzkarReminderSlotId = "fajr" | "asr" | "night";
  * formatNotification), so core stays free of UI strings.
  */
 export type DueNotification =
-  | { type: "prayer"; prayer: PrayerName }
+  /** `iftar` is set for Maghrib in Ramadan: one notification for both, not two at the same moment. */
+  | { type: "prayer"; prayer: PrayerName; iftar?: true }
   /** `minutes` is how long is really left, which is less than the chosen lead time if the check ran late. */
   | { type: "prayer-soon"; prayer: PrayerName; minutes: number }
   | { type: "post-salah-azkar"; prayer: PrayerName; categories: AzkarCategory[] }
@@ -97,6 +104,11 @@ export type DueNotification =
   | { type: "observance"; observance: string; when: ObservanceWhen }
   | { type: "ramadan-countdown"; daysAway: number }
   | { type: "friday" }
+  /**
+   * Suhoor ends in `minutes`, at Fajr. `confirm` on the first and last day by the calculated calendar, which may
+   * not be Ramadan by the local announcement — the last may even be Eid.
+   */
+  | { type: "suhoor"; minutes: number; confirm: boolean }
   /** Tomorrow is a day the Prophet ﷺ used to fast. */
   | { type: "weekly-fast"; day: WeeklyFastDay }
   /** The last third of the night has begun. */
@@ -163,7 +175,6 @@ function observancesStartingOn(hijri: HijriDate): string[] {
   });
 }
 
-const RAMADAN = 9;
 const MS_PER_DAY = 86_400_000;
 
 /**
@@ -182,11 +193,33 @@ function weeklyFastTomorrow(now: Date, adjustment: number): WeeklyFastDay | unde
   return nearForbidden ? undefined : day;
 }
 
-/** The reminders for habits people choose for themselves; leaving these out of computeDueNotifications turns them off. */
+/** The prayer's own notification; in Ramadan, Maghrib's is also the call to iftar. */
+function prayerNotification(prayer: PrayerName, now: Date, habits: HabitReminderOptions | undefined): DueNotification {
+  const iftar =
+    prayer === "maghrib" &&
+    habits !== undefined &&
+    hijriDateOfCivilDay(toCalendarDate(now), habits.hijriAdjustment).month === RAMADAN;
+  return iftar ? { type: "prayer", prayer, iftar } : { type: "prayer", prayer };
+}
+
+/** What to say about suhoor at `now`: nothing outside Ramadan, or once Fajr has come in. */
+function suhoorNotification(now: Date, times: DailyPrayerTimes, hijriAdjustment: number): DueNotification | undefined {
+  const { year, month, day } = hijriDateOfCivilDay(toCalendarDate(now), hijriAdjustment);
+  if (month !== RAMADAN || !(now < times.fajr)) return undefined;
+  return {
+    type: "suhoor",
+    minutes: Math.ceil((times.fajr.getTime() - now.getTime()) / 60_000),
+    confirm: day === 1 || day === daysInHijriMonth(year, month),
+  };
+}
+
+/** The reminders for fasting and the night prayer; leaving these out of computeDueNotifications turns them off. */
 export interface HabitReminderOptions {
+  /** How long before Fajr to say suhoor is ending, in Ramadan; 0 is off. */
+  suhoorMinutes: number;
   weeklyFast: boolean;
   nightPrayer: boolean;
-  /** The user's Hijri adjustment in days, for the days not to suggest fasting. */
+  /** The user's Hijri adjustment in days, for telling when it is Ramadan and which days not to suggest fasting. */
   hijriAdjustment: number;
   /** The night `now` is in (see currentNight). */
   night: Night;
@@ -330,6 +363,7 @@ export function initialNotificationState(dateKey: string): NotificationState {
     snoozed: [],
     firedFriday: false,
     firedWeeklyFast: false,
+    firedSuhoor: false,
     handledNight: "",
     nudgedAzkar: [],
   };
@@ -352,6 +386,7 @@ function stateForToday(previous: NotificationState | LegacyNotificationState, to
     snoozed,
     firedFriday: legacy.firedFriday ?? false,
     firedWeeklyFast: legacy.firedWeeklyFast ?? false,
+    firedSuhoor: legacy.firedSuhoor ?? false,
     handledNight,
     nudgedAzkar: [...(legacy.nudgedAzkar ?? [])],
   };
@@ -386,6 +421,8 @@ export function notificationKey(notification: DueNotification, now: Date): strin
       return `countdown:${localDateKey(now)}:${notification.daysAway}`;
     case "friday":
       return `friday:${localDateKey(now)}`;
+    case "suhoor":
+      return "suhoor";
     case "weekly-fast":
       return `weekly-fast:${localDateKey(now)}`;
     case "night-prayer":
@@ -426,7 +463,7 @@ function resolveSnoozed(
     case "post-salah": {
       const prayer = prayerInProgress(now, times);
       if (!prayer || prayer !== value) return undefined;
-      if (kind === "prayer") return { type: "prayer", prayer };
+      if (kind === "prayer") return prayerNotification(prayer, now, habits);
       const categories = azkar.byTrigger["post-salah"] ?? [];
       return categories.length > 0 ? { type: "post-salah-azkar", prayer, categories } : undefined;
     }
@@ -451,6 +488,8 @@ function resolveSnoozed(
     }
     case "friday":
       return value === localDateKey(now) && isFridayMorning(now, times) ? { type: "friday" } : undefined;
+    case "suhoor":
+      return habits && suhoorNotification(now, times, habits.hijriAdjustment);
     case "weekly-fast": {
       const day = habits && value === localDateKey(now) ? weeklyFastTomorrow(now, habits.hijriAdjustment) : undefined;
       return day && { type: "weekly-fast", day };
@@ -505,7 +544,8 @@ function resolveTimeToday(time: string, reference: Date): Date {
  * burst of the whole day's reminders at once.
  *
  * Some are exceptions to that window. An early "N minutes before" reminder is
- * worth showing right up to the prayer's time, and never after it. Others come
+ * worth showing right up to the prayer's time, and never after it; so is the
+ * one that suhoor is ending. Others come
  * whenever the app is first running in the time they are useful: the Friday
  * reminder from sunrise until Dhuhr (sunrise, so it doesn't pile onto Fajr's
  * notifications), a voluntary fast from Maghrib the evening before until
@@ -545,7 +585,7 @@ export function computeDueNotifications(
     const fresh = isFresh(prayerTime);
 
     if (!state.firedPrayers.includes(prayer)) {
-      if (fresh && reminder.atTime) due.push({ type: "prayer", prayer });
+      if (fresh && reminder.atTime) due.push(prayerNotification(prayer, now, habits));
       state.firedPrayers.push(prayer);
     }
 
@@ -619,6 +659,14 @@ export function computeDueNotifications(
   if (!state.firedFriday && isFridayMorning(now, times)) {
     if (fridayReminder) due.push({ type: "friday" });
     state.firedFriday = true;
+  }
+
+  if (habits && !state.firedSuhoor && times.fajr.getTime() - now.getTime() <= habits.suhoorMinutes * 60_000) {
+    const suhoor = suhoorNotification(now, times, habits.hijriAdjustment);
+    if (suhoor) {
+      due.push(suhoor);
+      state.firedSuhoor = true;
+    }
   }
 
   if (habits && !state.firedWeeklyFast && now >= times.maghrib) {
@@ -695,7 +743,7 @@ export async function runNotificationCheck(deps: NotificationCheckDeps): Promise
   if (!settings.coordinates) return [];
 
   const now = deps.now ?? new Date();
-  const times = computePrayerTimes(settings.coordinates, now, settings.prayerTimesSettings);
+  const times = computePrayerTimes(settings.coordinates, now, settings.prayerTimesSettings, settings.hijriAdjustment);
   const previousState = (await deps.getNotificationState()) ?? initialNotificationState(localDateKey(now));
 
   const assignments = applyAzkarSchedules(deps.azkarCategories, settings.azkarSchedules);
@@ -727,6 +775,7 @@ export async function runNotificationCheck(deps: NotificationCheckDeps): Promise
     settings.prayerReminders,
     settings.fridayReminder,
     {
+      suhoorMinutes: settings.suhoorReminderMinutes,
       weeklyFast: settings.weeklyFastReminder,
       nightPrayer: settings.nightPrayerReminder,
       hijriAdjustment: settings.hijriAdjustment,

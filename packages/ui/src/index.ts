@@ -22,6 +22,7 @@ export * from "./OnThisDay.js";
 export * from "./PrayerTimesList.js";
 export * from "./PrayerHero.js";
 export * from "./RamadanCountdown.js";
+export * from "./RamadanTimetable.js";
 export * from "./ThemePicker.js";
 export * from "./FeedbackForm.js";
 export * from "./ProgressCard.js";

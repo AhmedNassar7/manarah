@@ -66,6 +66,17 @@ function QuickLink({ link, label }: { link: (typeof QUICK_LINKS)[number]; label:
   );
 }
 
+/** On the Ramadan card: the way to the month's timetable. */
+function RamadanTimetableLink() {
+  const { t } = useTranslation();
+  const onClick = useTransitionLink("/prayer/ramadan");
+  return (
+    <Link to="/prayer/ramadan" className="ramadan-card-link" aria-label={t("ramadan.timetable")} onClick={onClick}>
+      {t("ramadan.timetableLink")} <Icon name="chevron-right" size={16} />
+    </Link>
+  );
+}
+
 /** Today's memorization review, for those who use it: how many pages are left, and the way there. */
 function HifzReminder({ hifz, now }: { hifz: HifzState; now: Date }) {
   const { t } = useTranslation();
@@ -112,7 +123,7 @@ export function Home({ locationSummary, coordinates, times, tomorrowsFajr, headi
         <div className="home-side">
           <ProgressCard progress={progress} today={now} />
           <HifzReminder hifz={hifz} now={now} />
-          <RamadanCountdown todayCivil={toCalendarDate(now)} adjustment={hijriAdjustment} />
+          <RamadanCountdown todayCivil={toCalendarDate(now)} adjustment={hijriAdjustment} link={<RamadanTimetableLink />} />
           <OnThisDay events={HISTORICAL_EVENTS} todayCivil={toCalendarDate(now)} adjustment={hijriAdjustment} upcomingCount={1} />
           {coordinates && (
             <QiblaCompass

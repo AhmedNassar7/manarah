@@ -30,7 +30,7 @@ export function formatNotification(notification: DueNotification, language: Lang
   switch (notification.type) {
     case "prayer": {
       const prayer = prayerName(notification.prayer, language);
-      return { title: t("notification.prayerTitle", { prayer }), body: t("notification.prayerBody", { prayer }) };
+      return { title: t("notification.prayerTitle", { prayer }), body: t(notification.iftar ? "notification.iftarBody" : "notification.prayerBody", { prayer }) };
     }
     case "prayer-soon":
       return {
@@ -59,6 +59,11 @@ export function formatNotification(notification: DueNotification, language: Lang
       };
     case "friday":
       return { title: t("notification.fridayTitle"), body: t("notification.fridayBody") };
+    case "suhoor":
+      return {
+        title: t("notification.suhoorTitle", { minutes: formatMinutes(language, notification.minutes) }),
+        body: t(notification.confirm ? "notification.suhoorConfirmBody" : "notification.suhoorBody"),
+      };
     case "weekly-fast":
       return { title: t(`notification.weeklyFast.${notification.day}`), body: t("notification.weeklyFastBody") };
     case "night-prayer":

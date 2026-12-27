@@ -92,6 +92,7 @@ import { RadioPage } from "./pages/RadioPage.js";
 import { HifzPage } from "./pages/HifzPage.js";
 import { HadithPage } from "./pages/HadithPage.js";
 import { QuranPage } from "./pages/QuranPage.js";
+import { RamadanPage } from "./pages/RamadanPage.js";
 import { SettingsPage } from "./pages/SettingsPage.js";
 import { TasbihPage } from "./pages/TasbihPage.js";
 import { ZakatPage } from "./pages/ZakatPage.js";
@@ -113,6 +114,11 @@ function tomorrowsFajrFor(coordinates: Coordinates, settings: UserSettings["pray
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
   return computePrayerTimes(coordinates, tomorrow, settings).fajr;
+}
+
+/** Today's prayer times by these settings. The Hijri adjustment matters: Isha can be later in Ramadan. */
+function todaysTimesFor(coordinates: Coordinates, { prayerTimesSettings, hijriAdjustment }: UserSettings): DailyPrayerTimes {
+  return computePrayerTimes(coordinates, new Date(), prayerTimesSettings, hijriAdjustment);
 }
 
 export function App() {
@@ -164,7 +170,7 @@ export function App() {
       setSelectedSurahNumber(stored.lastRead?.surah ?? 1);
       if (stored.lastRead && stored.lastRead.ayah > 1) setFocusAyah(stored.lastRead.ayah);
       if (stored.coordinates) {
-        setTimes(computePrayerTimes(stored.coordinates, new Date(), stored.prayerTimesSettings));
+        setTimes(todaysTimesFor(stored.coordinates, stored));
         setTomorrowsFajr(tomorrowsFajrFor(stored.coordinates, stored.prayerTimesSettings));
       }
 
@@ -262,7 +268,7 @@ export function App() {
       const next = { ...prev, prayerTimesSettings };
       void store.set(SETTINGS_STORAGE_KEY, next);
       if (next.coordinates) {
-        setTimes(computePrayerTimes(next.coordinates, new Date(), prayerTimesSettings));
+        setTimes(todaysTimesFor(next.coordinates, next));
         setTomorrowsFajr(tomorrowsFajrFor(next.coordinates, prayerTimesSettings));
       }
       return next;
@@ -274,7 +280,7 @@ export function App() {
     setSettings((prev) => {
       const next = { ...prev, coordinates, location };
       void store.set(SETTINGS_STORAGE_KEY, next);
-      setTimes(computePrayerTimes(coordinates, new Date(), next.prayerTimesSettings));
+      setTimes(todaysTimesFor(coordinates, next));
       setTomorrowsFajr(tomorrowsFajrFor(coordinates, next.prayerTimesSettings));
       return next;
     });
@@ -438,11 +444,7 @@ export function App() {
   }
 
   function handleHijriAdjustmentChange(days: number) {
-    setSettings((prev) => {
-      const next = { ...prev, hijriAdjustment: clampHijriAdjustment(days) };
-      void store.set(SETTINGS_STORAGE_KEY, next);
-      return next;
-    });
+    handleSettingsPatch({ hijriAdjustment: clampHijriAdjustment(days) });
   }
 
   function handleObservanceRemindersChange(observanceReminders: boolean) {
@@ -463,6 +465,7 @@ export function App() {
     setSettings((prev) => {
       const next = { ...prev, ...patch };
       void store.set(SETTINGS_STORAGE_KEY, next);
+      if (patch.hijriAdjustment !== undefined && next.coordinates) setTimes(todaysTimesFor(next.coordinates, next));
       return next;
     });
   }
@@ -555,6 +558,10 @@ export function App() {
                   hijriAdjustment={settings.hijriAdjustment}
                 />
               }
+            />
+            <Route
+              path="/prayer/ramadan"
+              element={<RamadanPage locationSummary={locationSummary} settings={settings} onSettingsChange={handleSettingsPatch} />}
             />
             <Route
               path="/qibla"

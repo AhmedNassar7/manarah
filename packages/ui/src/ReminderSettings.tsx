@@ -6,6 +6,7 @@ import {
   REMINDER_PRAYERS,
   setObservanceMuted,
   setPrayerReminder,
+  SUHOOR_LEAD_MINUTES,
   type PrayerName,
   type PrayerReminders,
 } from "@manarah/core";
@@ -100,6 +101,32 @@ export function ReminderSwitch({ title, help, enabled, onChange }: ReminderSwitc
 export function FridayReminderSetting(props: ReminderSwitchProps) {
   const { t } = useTranslation();
   return <ReminderSwitch {...props} title={t("reminders.friday")} help={t("reminders.fridayHelp")} />;
+}
+
+export interface SuhoorReminderSettingProps {
+  /** Minutes before Fajr; 0 is off (UserSettings.suhoorReminderMinutes). */
+  minutes: number;
+  onChange: (minutes: number) => void;
+}
+
+/** How long before Fajr to be reminded, in Ramadan, that suhoor is ending. Fully controlled. */
+export function SuhoorReminderSetting({ minutes, onChange }: SuhoorReminderSettingProps) {
+  const { t, language } = useTranslation();
+  return (
+    <label className="settings-row suhoor-setting">
+      <div>
+        <strong>{t("reminders.suhoor")}</strong>
+        <p className="settings-hint">{t("reminders.suhoorHelp")}</p>
+      </div>
+      <select value={minutes} onChange={(event) => onChange(Number(event.target.value))}>
+        {SUHOOR_LEAD_MINUTES.map((lead) => (
+          <option key={lead} value={lead}>
+            {lead === 0 ? t("reminders.beforeOff") : formatMinutes(language, lead)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
 }
 
 /** The evening-before reminder for Monday and Thursday fasts, on or off. Fully controlled. */

@@ -8,6 +8,9 @@ export interface HijriDate {
   day: number;
 }
 
+/** The month of Ramadan, as in HijriDate.month. */
+export const RAMADAN = 9;
+
 export interface IslamicEvent {
   id: string;
   name: string;

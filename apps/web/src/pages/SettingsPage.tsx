@@ -17,6 +17,7 @@ import {
   FinishAzkarSetting,
   FridayReminderSetting,
   NightPrayerSetting,
+  SuhoorReminderSetting,
   WeeklyFastSetting,
   Icon,
   InstallGuide,
@@ -196,6 +197,10 @@ export function SettingsPage({ settings, onSettingsChange, onPrayerSettingsChang
           <WeeklyFastSetting
             enabled={settings.weeklyFastReminder}
             onChange={(weeklyFastReminder) => onSettingsChange({ weeklyFastReminder })}
+          />
+          <SuhoorReminderSetting
+            minutes={settings.suhoorReminderMinutes}
+            onChange={(suhoorReminderMinutes) => onSettingsChange({ suhoorReminderMinutes })}
           />
           <NightPrayerSetting
             enabled={settings.nightPrayerReminder}
