@@ -4632,6 +4632,34 @@ button,
   padding-bottom: 6px;
 }
 
+.adhan-slot {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--surface-sunken) 42%, var(--surface));
+}
+
+.adhan-slot-name {
+  margin: 0 0 8px;
+  font-size: 0.88rem;
+}
+
+.adhan-slot-name span {
+  display: block;
+  color: var(--muted);
+  overflow-wrap: anywhere; /* a file name can be one long word */
+}
+
+.adhan-message {
+  margin: 8px 0 0;
+  color: var(--accent);
+  font-size: 0.88rem;
+}
+
+.adhan-message:empty {
+  display: none;
+}
+
 /* At the top, clear of the tab bar, the radio and the recitation bar, which all sit at the bottom. */
 .adhan-bar {
   position: fixed;
@@ -4664,7 +4692,9 @@ button,
 }
 
 .adhan-bar-text span {
+  overflow: hidden;
   color: var(--muted);
+  text-overflow: ellipsis;
   font-size: 0.8rem;
 }
 

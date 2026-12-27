@@ -38,6 +38,7 @@ export * from "./Radio.js";
 export * from "./Volume.js";
 export * from "./AzkarVoicePlayer.js";
 export * from "./AdhanBar.js";
+export * from "./AdhanSetting.js";
 export * from "./encouragement.js";
 export * from "./ZakatCalculator.js";
 export { Icon, IconInSvg, ICONS, isIconName, type IconName, type IconProps, type IconSize } from "./icons/Icon.js";

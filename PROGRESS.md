@@ -90,7 +90,7 @@ pnpm workspace monorepo, no Turborepo:
 | Custom-time azkar | The time set per category in azkar settings |
 | Friday reminder | Friday morning, once, from sunrise until Dhuhr (whenever in that time the app is first running); on by default, one switch |
 | Finish your azkar (web only) | Once a day per list, 30 minutes after a started morning or evening list was last touched; morning until Dhuhr, evening from Asr until Isha |
-| Adhan sound (web only) | With the prayer-time notification for Dhuhr, Asr, Maghrib and Isha, if the app is open and at most 3 minutes have passed; off by default. Fajr stays silent |
+| Adhan sound (web only) | With the prayer-time notification for Dhuhr, Asr, Maghrib and Isha, if the app is open and at most 3 minutes have passed; off by default. Fajr sounds only if the person chose a file for it |
 | Islamic observances | The evening before, at Maghrib (when the Islamic day begins); and again at Fajr on the day for the new year, start of Ramadan and the two Eids — see "Hijri calendar" |
 
 Each fires at most once a day, and anything whose time passed more than 30 minutes ago is marked handled silently rather than delivered — so opening the web app in the evening doesn't dump the whole day's reminders at once. Core's `computeDueNotifications` returns structured, language-neutral `DueNotification`s; `formatNotification` (`@manarah/ui/notifications`, React-free so the extension service worker can import it) renders them in the user's language, with Hisn al-Muslim's Arabic category titles in Arabic. New `"morning-evening"` azkar trigger is category 27's default. Per-prayer and per-observance choices, early reminders and snooze: see "Reminder controls" below.
@@ -117,7 +117,7 @@ Orchestration logic that glues a pure decision function to a platform API is ref
 - [x] Bundle size: verse text and city list lazy `import()`-loaded per-surah/on-search, keeping PWA precache under Workbox's default 2MB-per-file limit (verified by direct bundle inspection)
 - [x] CI: `ci.yml` (typecheck + test + both builds on every push/PR), `deploy-web.yml` (tests gate the Pages deploy)
 
-**Test count**: 1,340 tests passing across all 4 packages (`core` 504, `storage` 17, `data` 174, `ui` 645), as of 2026-12-27, plus `pnpm typecheck` clean (it is CI's first step) and both `pnpm --filter web build` and `pnpm --filter extension build` succeeding.
+**Test count**: 1,348 tests passing across all 4 packages (`core` 505, `storage` 17, `data` 174, `ui` 652), as of 2026-12-27, plus `pnpm typecheck` clean (it is CI's first step) and both `pnpm --filter web build` and `pnpm --filter extension build` succeeding.
 
 ### Prayer / Qibla / Azkar polish — ✅ done (2026-09-30, on request)
 
@@ -567,18 +567,19 @@ If the morning or evening list was started in the app and left unfinished, one n
 
 ## Adhan sound — ✅ done, web only (2026-12-27; the fourth item of "worth adding" below)
 
-The full adhan at prayer time, as an option. `UserSettings.adhanSound`, **off by default**; the switch and a "Listen" button are under Notifications in Settings.
+The full adhan at prayer time, as an option. `UserSettings.adhanSound`, **off by default**; the switch, a "Listen" button and the choice of file are under Notifications in Settings.
 
 - **The recording:** Aaqib Azeez, 87 seconds, 1.4 MB, CC0, from Wikimedia Commons; chosen by the owner from four openly licensed ones. Kept in `apps/web/public/adhan-audio`, described in `packages/data/adhan`, credited in `NOTICE`.
-- **Fajr is silent, on purpose:** its adhan has an added phrase that this recording does not have. Playing it needs a separate, openly licensed Fajr recording. Fajr's notification still comes.
+- **Fajr is silent unless it has its own file:** its adhan has an added phrase that this recording does not have. Fajr's notification comes either way.
+- **Your own file** (added 2026-12-27, on request): any adhan the person has as an audio file, one for Dhuhr–Isha and one for Fajr. It is copied into the browser's storage (`apps/web/src/own-adhan.ts`) and goes nowhere else. It sits in a database of its own, `manarah-adhan`, because the JSON backup can't hold audio, so **it has to be chosen again on another device**. A file is taken only if the browser can really play it, up to 40 MB; a refused one leaves the earlier choice as it was. If a saved file later fails to play, the app's own recording plays instead (Fajr stays silent). A change in one tab reaches the others.
 - **When:** only together with that prayer's notification, so a prayer whose notification is off has no adhan, and never more than 3 minutes late (`ADHAN_MAX_LATE_MS`): opening the app later stays quiet.
 - **While it plays:** a bar at the top names the prayer, with volume and a stop button. It pauses whatever else the app is playing, and stops if the person starts something else.
 - **Browsers block sound on a page nobody has touched yet.** The bar then offers "Play adhan", for 5 minutes.
 - **Offline:** the recording is downloaded when the switch is turned on (never before) and kept in the "adhan" cache.
 - **Two open tabs:** one adhan and one set of notifications. The check now runs under a browser lock (`navigator.locks`).
 - **Not in the extension:** its background worker cannot play sound without an extra offscreen page.
-- **Verified** in Chrome on the built app with a shifted clock: Listen, stop, pausing other audio both ways, blocked then played with a tap while the server was down, silent 10 minutes late, two tabs, 360 px. **Not verified:** anyone listening to the recording from start to end, a real prayer time, iPhone Safari. The Arabic spelling of the muezzin's name (عاقب عزيز) is a transliteration, to be confirmed.
-- **Well-known voices (Mishary Alafasy, Yasser Al-Dosari…), asked for 2026-12-27:** no recording found that may be used. AlAdhan offers three adhans by Alafasy for download, but [its terms](https://aladhan.com/credits-and-terms) say all audio files keep their owners' copyright and that it gives no permission for any specific use. No openly licensed adhan by Al-Dosari turned up. Two ways forward, for the owner to choose: ask the reciters' offices for written permission, or let each person pick an adhan file **from their own device** (with a separate one for Fajr), which the app would keep only there.
+- **Verified** in Chrome on the built app with a shifted clock: Listen, stop, pausing other audio both ways, blocked then played with a tap while the server was down, silent 10 minutes late, two tabs, 360 px; and for own files (generated tones): choosing both, refusing a text file and a 41 MB one, Fajr at its time, going back to the app's own, a damaged saved file. **Not verified:** a real adhan file from a phone, anyone listening to the recording from start to end, a real prayer time, iPhone Safari. The Arabic spelling of the muezzin's name (عاقب عزيز) is a transliteration, to be confirmed.
+- **Well-known voices (Mishary Alafasy, Yasser Al-Dosari…), asked for 2026-12-27:** no recording found that may be used. AlAdhan offers three adhans by Alafasy for download, but [its terms](https://aladhan.com/credits-and-terms) say all audio files keep their owners' copyright and that it gives no permission for any specific use. No openly licensed adhan by Al-Dosari turned up. So the app does not ship them; instead each person can choose their own file (above). Shipping them needs the reciters' written permission. Also looked at on 2026-12-27: praytimes.org and the GitHub collection `abodehq/Athan-MP3` show no licence for their recordings, and Assabile refused the connection, so its terms are unread.
 
 ## Ideas from Prayer Now and Tarteel — ⬜ for the owner to choose from (2026-12-27)
 
@@ -646,7 +647,7 @@ One framework everywhere: **Vitest**, with `@testing-library/react` + `jsdom` fo
 - **E2E/browser testing** — Playwright's Chromium is blocked locally, but the installed Chrome works (see "Visual verification"), so a Playwright run with `channel: "chrome"` is likely to work here too — untried. Not yet in CI. Real gap, deferred not abandoned.
 - **Observance reminders: no "N days before"** — each can be switched on or off (Settings page), but the timing is fixed: the evening before, and the day itself for some.
 - **Snooze on a real notification** — not yet pressed by hand in the installed PWA or the loaded extension (see "Reminder controls").
-- **Adhan** — no Fajr recording, and not yet heard at a real prayer time (see "Adhan sound").
+- **Adhan** — no Fajr recording of our own (a person can choose a file), and not yet heard at a real prayer time (see "Adhan sound").
 - **Further translations** — one English translation (Saheeh International) is fetched and wired in; other languages/editions are still unfetched (tafsir is done — roadmap step 5). Multi-translation remains a Phase 2 item.
 - **Tafsir offline** — only tafsir already read is available offline (service-worker cache); there's no "download this tafsir for offline" bulk option yet.
 

@@ -14,6 +14,7 @@ import { AZKAR_CATEGORIES } from "@manarah/data";
 import type { IndexedDbStore } from "@manarah/storage";
 import { formatNotification, snoozeLabel } from "@manarah/ui/notifications";
 import { playAdhan } from "./adhan-player.js";
+import { loadOwnAdhans, ownAdhan } from "./own-adhan.js";
 
 const CHECK_INTERVAL_MS = 60 * 1000;
 
@@ -95,6 +96,10 @@ export function startNotificationLoop(store: IndexedDbStore): () => void {
       setNotificationState: (state) => store.set(NOTIFICATION_STATE_KEY, state),
       notify: (notification, language) => void notify(notification, language),
       playAdhan: (prayer) => void playAdhan(prayer),
+      hasFajrAdhan: async () => {
+        await loadOwnAdhans();
+        return ownAdhan("fajr") !== undefined;
+      },
       azkarCategories: AZKAR_CATEGORIES,
       getAzkarProgress: () => store.get<unknown>(AZKAR_PROGRESS_STORAGE_KEY),
     });

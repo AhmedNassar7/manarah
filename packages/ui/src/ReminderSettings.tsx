@@ -10,7 +10,6 @@ import {
   type PrayerReminders,
 } from "@manarah/core";
 import { formatMinutes, useTranslation } from "./i18n/index.js";
-import { Icon } from "./icons/Icon.js";
 
 export interface PrayerReminderSettingsProps {
   reminders: PrayerReminders;
@@ -85,7 +84,7 @@ export interface ReminderSwitchProps {
   onChange: (enabled: boolean) => void;
 }
 
-function ReminderSwitch({ title, help, enabled, onChange }: ReminderSwitchProps & { title: string; help: string }) {
+export function ReminderSwitch({ title, help, enabled, onChange }: ReminderSwitchProps & { title: string; help: string }) {
   return (
     <label className="settings-row">
       <div>
@@ -107,25 +106,6 @@ export function FridayReminderSetting(props: ReminderSwitchProps) {
 export function FinishAzkarSetting(props: ReminderSwitchProps) {
   const { t } = useTranslation();
   return <ReminderSwitch {...props} title={t("reminders.finishAzkar")} help={t("reminders.finishAzkarHelp")} />;
-}
-
-export interface AdhanSettingProps extends ReminderSwitchProps {
-  reciter: string;
-  /** Plays the recording once, to hear what it is like. */
-  onListen: () => void;
-}
-
-/** The adhan at prayer time, on or off, with a way to hear it first. Fully controlled. */
-export function AdhanSetting({ reciter, onListen, ...props }: AdhanSettingProps) {
-  const { t } = useTranslation();
-  return (
-    <div className="adhan-setting">
-      <ReminderSwitch {...props} title={t("adhan.setting")} help={t("adhan.settingHelp")} />
-      <button type="button" className="settings-button" onClick={onListen}>
-        <Icon name="play" size={16} filled /> {t("adhan.listen", { reciter })}
-      </button>
-    </div>
-  );
 }
 
 const OBSERVANCE_IDS = Object.keys(OBSERVANCE_REMINDER_POLICY);

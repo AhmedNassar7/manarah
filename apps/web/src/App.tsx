@@ -74,7 +74,8 @@ import { AdhanBar, InstallBanner, InstallButton, LanguageProvider, LanguageSwitc
 import { Nav } from "./Nav.js";
 import { NotificationPrompt } from "./NotificationPrompt.js";
 import { startNotificationLoop } from "./notifications.js";
-import { playAdhan, prepareAdhan, stopAdhan, useAdhan } from "./adhan-player.js";
+import { playBlockedAdhan, prepareAdhan, stopAdhan, useAdhan } from "./adhan-player.js";
+import { useOwnAdhans } from "./own-adhan.js";
 import { useInstall } from "./install.js";
 import { useInstallNudge } from "./install-nudge.js";
 import { useRadioPlayer } from "./radio-player.js";
@@ -243,9 +244,10 @@ export function App() {
     return startNotificationLoop(store);
   }, []);
 
+  const ownAdhanInUse = useOwnAdhans().others !== undefined;
   useEffect(() => {
     if (settings.adhanSound) prepareAdhan();
-  }, [settings.adhanSound]);
+  }, [settings.adhanSound, ownAdhanInUse]); // ours is needed again once the person's own is removed
 
   function handleSchedulesChange(azkarSchedules: AzkarSchedule[]) {
     setSettings((prev) => {
@@ -719,8 +721,8 @@ function AppShell({ children }: { children: ReactNode }) {
         <AdhanBar
           prayer={adhan.prayer}
           status={adhan.status}
-          reciter={language === "ar" ? ADHAN_RECORDING.nameAr : ADHAN_RECORDING.nameEn}
-          onPlay={() => void playAdhan(adhan.prayer)}
+          reciter={adhan.ownName ?? (language === "ar" ? ADHAN_RECORDING.nameAr : ADHAN_RECORDING.nameEn)}
+          onPlay={playBlockedAdhan}
           onStop={stopAdhan}
         />
       )}

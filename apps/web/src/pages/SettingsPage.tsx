@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   MAX_HIJRI_ADJUSTMENT,
   clampHijriAdjustment,
@@ -7,7 +7,8 @@ import {
 } from "@manarah/core";
 import { ADHAN_RECORDING, CALCULATION_METHODS, RECITERS } from "@manarah/data";
 import { exportStore, importStore, type Store } from "@manarah/storage";
-import { playAdhan } from "../adhan-player.js";
+import { stopAdhan, tryAdhan } from "../adhan-player.js";
+import { loadOwnAdhans, removeOwnAdhan, saveOwnAdhan, useOwnAdhans } from "../own-adhan.js";
 import { useInstall } from "../install.js";
 import { appShareUrl } from "../share-url.js";
 import {
@@ -60,6 +61,8 @@ export function SettingsPage({ settings, onSettingsChange, onPrayerSettingsChang
   const install = useInstall();
   const volume = useVolume();
   const { t, language } = useTranslation();
+  const ownAdhans = useOwnAdhans();
+  useEffect(() => void loadOwnAdhans(), []);
   const fileInput = useRef<HTMLInputElement>(null);
   const [backupMessage, setBackupMessage] = useState<string | null>(null);
   const permission = typeof Notification === "undefined" ? "unsupported" : Notification.permission;
@@ -173,7 +176,16 @@ export function SettingsPage({ settings, onSettingsChange, onPrayerSettingsChang
             enabled={settings.adhanSound}
             onChange={(adhanSound) => onSettingsChange({ adhanSound })}
             reciter={language === "ar" ? ADHAN_RECORDING.nameAr : ADHAN_RECORDING.nameEn}
-            onListen={() => void playAdhan()}
+            own={{ fajr: ownAdhans.fajr?.name, others: ownAdhans.others?.name }}
+            onListen={tryAdhan}
+            onChoose={(slot, file) => {
+              stopAdhan(); // it may be playing the file about to be replaced
+              return saveOwnAdhan(slot, file);
+            }}
+            onRemove={(slot) => {
+              stopAdhan();
+              void removeOwnAdhan(slot);
+            }}
           />
           <FridayReminderSetting
             enabled={settings.fridayReminder}

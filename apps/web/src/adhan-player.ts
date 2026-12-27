@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
-import type { PrayerName } from "@manarah/core";
+import { adhanSlot, type AdhanSlot, type PrayerName } from "@manarah/core";
 import { ADHAN_RECORDING } from "@manarah/data";
+import { loadOwnAdhans, ownAdhan } from "./own-adhan.js";
 
 /**
  * The adhan's audio: one element for the whole app, so it carries on as the
@@ -15,12 +16,15 @@ export interface AdhanState {
   status: "idle" | "playing" | "blocked";
   /** None when it is only being tried out. */
   prayer?: PrayerName;
+  slot?: AdhanSlot;
+  /** The person's own file, when it is that one. */
+  ownName?: string;
 }
 
 /** An offer to play an adhan that was blocked is pointless long after the prayer came in. */
 const BLOCKED_OFFER_MS = 5 * 60_000;
 
-const src = () => new URL(`adhan-audio/${ADHAN_RECORDING.file}`, document.baseURI).href;
+const builtInSrc = () => new URL(`adhan-audio/${ADHAN_RECORDING.file}`, document.baseURI).href;
 
 let audio: HTMLAudioElement | null = null;
 let snapshot: AdhanState = { status: "idle" };
@@ -74,19 +78,44 @@ function element(): HTMLAudioElement {
   return audio;
 }
 
-export async function playAdhan(prayer?: PrayerName): Promise<void> {
+async function start(slot: AdhanSlot, prayer: PrayerName | undefined, useOwn: boolean): Promise<void> {
+  const own = useOwn ? ownAdhan(slot) : undefined;
+  if (!own && slot === "fajr") return; // our recording is not Fajr's adhan
+  const playing: AdhanState = { status: "playing", prayer, slot, ownName: own?.name };
   const el = element();
   pauseOthers();
-  el.src = src();
-  set({ status: "playing", prayer });
+  el.src = own?.url ?? builtInSrc();
+  set(playing);
   try {
     await el.play();
   } catch (error) {
-    // Stopped before it began: nothing went wrong.
-    if ((error as DOMException)?.name === "AbortError") return;
-    // Not allowed yet: offer it. Anything else (the file couldn't be loaded): the notification has said it.
-    set((error as DOMException)?.name === "NotAllowedError" ? { status: "blocked", prayer } : { status: "idle" });
+    const reason = (error as DOMException)?.name;
+    // Stopped, or something else was started, before it began: nothing went wrong.
+    if (reason === "AbortError" || snapshot !== playing) return;
+    // Not allowed yet: offer it. Anything else means the file couldn't be loaded; for the person's own
+    // there is still ours, and failing that the notification has said it.
+    if (reason === "NotAllowedError") set({ ...playing, status: "blocked" });
+    else {
+      set({ status: "idle" });
+      if (own) await start(slot, prayer, false);
+    }
   }
+}
+
+/** The adhan for a prayer that has come in. */
+export async function playAdhan(prayer: PrayerName): Promise<void> {
+  await loadOwnAdhans();
+  await start(adhanSlot(prayer), prayer, true);
+}
+
+/** Plays what is set for these prayers, to try it. Starts at once — after waiting for anything, some browsers no longer count the tap. */
+export function tryAdhan(slot: AdhanSlot): void {
+  void start(slot, undefined, true);
+}
+
+/** The tap on an adhan the browser had blocked. */
+export function playBlockedAdhan(): void {
+  if (snapshot.status === "blocked" && snapshot.slot) void start(snapshot.slot, snapshot.prayer, true);
 }
 
 export function stopAdhan(): void {
@@ -98,15 +127,17 @@ export function stopAdhan(): void {
 const CACHE = "adhan";
 
 /**
- * Downloads the recording ahead of time, so it plays without a connection. It
+ * Downloads our recording ahead of time — unless the person's own is used — so it plays without a connection. It
  * goes straight into the cache: on a first visit the service worker does not
  * handle this page's requests yet, so an ordinary fetch would not be kept.
  */
 export function prepareAdhan(): void {
   void navigator.serviceWorker?.ready
     .then(async () => {
+      await loadOwnAdhans();
+      if (ownAdhan("others")) return;
       const cache = await caches.open(CACHE);
-      if (!(await cache.match(src()))) await cache.add(src());
+      if (!(await cache.match(builtInSrc()))) await cache.add(builtInSrc());
     })
     .catch(() => {});
 }

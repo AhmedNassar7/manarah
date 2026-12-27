@@ -175,11 +175,18 @@ function isTimeToFinish(category: AzkarCategory, now: Date, times: DailyPrayerTi
 }
 
 /**
- * The prayers the adhan is played for. Not Fajr: its adhan has a line of its
- * own ("prayer is better than sleep"), and the recording we have is the adhan
- * of the other prayers.
+ * The prayers the app's own recording is played for. Not Fajr: its adhan has a
+ * line of its own ("prayer is better than sleep"), and that recording is the
+ * adhan of the other prayers. Fajr sounds only if the person gave it a file.
  */
 export const ADHAN_PRAYERS: readonly PrayerName[] = ["dhuhr", "asr", "maghrib", "isha"];
+
+/** The two adhans there are: Fajr's, and the one for every other prayer. */
+export type AdhanSlot = "fajr" | "others";
+
+export function adhanSlot(prayer: PrayerName): AdhanSlot {
+  return prayer === "fajr" ? "fajr" : "others";
+}
 
 /**
  * How long after the prayer's time the adhan may still start. Far shorter than
@@ -189,9 +196,14 @@ export const ADHAN_PRAYERS: readonly PrayerName[] = ["dhuhr", "asr", "maghrib", 
  */
 export const ADHAN_MAX_LATE_MS = 3 * 60_000;
 
-/** Whether a notification due now should come with the adhan. A snoozed prayer reminder never does: it comes back too late for it. */
-export function shouldPlayAdhan(notification: DueNotification, times: DailyPrayerTimes, now: Date): boolean {
-  if (notification.type !== "prayer" || !ADHAN_PRAYERS.includes(notification.prayer)) return false;
+/** Whether a notification due now should come with the adhan, given the prayers there is one for. A snoozed prayer reminder never does: it comes back too late for it. */
+export function shouldPlayAdhan(
+  notification: DueNotification,
+  times: DailyPrayerTimes,
+  now: Date,
+  prayers: readonly PrayerName[] = ADHAN_PRAYERS
+): boolean {
+  if (notification.type !== "prayer" || !prayers.includes(notification.prayer)) return false;
   const late = now.getTime() - times[notification.prayer].getTime();
   return late >= 0 && late <= ADHAN_MAX_LATE_MS;
 }
@@ -543,6 +555,8 @@ export interface NotificationCheckDeps {
   notify: (notification: DueNotification, language: Language) => void;
   /** Plays the adhan for a prayer that has just come in, where the platform can play sound. Only called when the user has it on. */
   playAdhan?: (prayer: PrayerName) => void;
+  /** Whether there is an adhan meant for Fajr — the person's own file. Without one Fajr is silent. */
+  hasFajrAdhan?: () => Promise<boolean>;
   /** All default azkar categories; per-category overrides come from settings.azkarSchedules. */
   azkarCategories: AzkarCategory[];
   /** Today's azkar tallies as saved, where the platform has the lists (the extension doesn't) — for the "finish your azkar" nudge. */
@@ -607,9 +621,14 @@ export async function runNotificationCheck(deps: NotificationCheckDeps): Promise
     settings.fridayReminder
   );
 
+  // Asked only when Fajr is due: on the web it means reading a file.
+  const fajrIsDue = settings.adhanSound && due.some((n) => n.type === "prayer" && n.prayer === "fajr");
+  const adhanPrayers: readonly PrayerName[] =
+    fajrIsDue && (await deps.hasFajrAdhan?.()) ? ["fajr", ...ADHAN_PRAYERS] : ADHAN_PRAYERS;
+
   for (const notification of due) {
     deps.notify(notification, settings.language);
-    if (settings.adhanSound && notification.type === "prayer" && shouldPlayAdhan(notification, times, now)) {
+    if (settings.adhanSound && notification.type === "prayer" && shouldPlayAdhan(notification, times, now, adhanPrayers)) {
       deps.playAdhan?.(notification.prayer);
     }
   }

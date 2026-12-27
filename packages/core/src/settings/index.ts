@@ -99,7 +99,7 @@ export interface UserSettings {
   fridayReminder: boolean;
   /** One gentle reminder a day for a morning or evening list that was started and left unfinished. */
   finishAzkarNudge: boolean;
-  /** Play the adhan when a prayer comes in while the app is open (see ADHAN_PRAYERS). */
+  /** Play the adhan when a prayer comes in while the app is open (see ADHAN_PRAYERS). Which recording is not a setting: the person's own files are kept apart, on the device. */
   adhanSound: boolean;
   /** Per-prayer notification choices; prayers with no entry use the defaults (read through prayerReminderFor). */
   prayerReminders: PrayerReminders;

@@ -280,7 +280,8 @@ describe("adhan sound", () => {
     prayer: "fajr" | "dhuhr" | "asr" | "maghrib" | "isha",
     minutesLate = 0,
     settings: Partial<typeof DEFAULT_SETTINGS> = { adhanSound: true },
-    state?: NotificationState
+    state?: NotificationState,
+    hasFajrAdhan?: () => Promise<boolean>
   ) {
     const heard: string[] = [];
     let saved = state;
@@ -293,13 +294,14 @@ describe("adhan sound", () => {
       },
       notify: () => {},
       playAdhan: (p) => heard.push(p),
+      hasFajrAdhan,
       azkarCategories: [],
       now,
     });
     return { heard, state: saved!, now };
   }
 
-  it("plays for the four prayers, once each, and never for Fajr", async () => {
+  it("plays for the four prayers, once each, and not for Fajr, which our recording is not for", async () => {
     for (const prayer of ADHAN_PRAYERS) {
       const first = await played(prayer);
       expect(first.heard).toEqual([prayer]);
@@ -307,6 +309,16 @@ describe("adhan sound", () => {
     }
     expect(ADHAN_PRAYERS).not.toContain("fajr");
     expect((await played("fajr")).heard).toEqual([]);
+  });
+
+  it("plays for Fajr when there is an adhan meant for it, under the same rules", async () => {
+    const on = { adhanSound: true };
+    const has = async () => true;
+    expect((await played("fajr", 0, on, undefined, has)).heard).toEqual(["fajr"]);
+    expect((await played("fajr", 4, on, undefined, has)).heard).toEqual([]);
+    expect((await played("fajr", 0, {}, undefined, has)).heard).toEqual([]);
+    expect((await played("fajr", 0, on, undefined, async () => false)).heard).toEqual([]);
+    expect((await played("asr", 0, on, undefined, has)).heard).toEqual(["asr"]);
   });
 
   it("is off by default, and off for a prayer whose on-time notification is off", async () => {
