@@ -1,4 +1,5 @@
 import {
+  AZKAR_PROGRESS_STORAGE_KEY,
   notificationKey,
   runNotificationCheck,
   snoozeNotification,
@@ -19,9 +20,15 @@ const CHECK_INTERVAL_MS = 60 * 1000;
 const SNOOZE_ACTION = "snooze";
 const SNOOZE_MESSAGE = "manarah:snooze";
 const SNOOZE_QUERY_PARAM = "snooze";
+const OPEN_MESSAGE = "manarah:open";
 
 /** TypeScript's DOM types leave out `actions`; browsers without support for them ignore it. */
 type NotificationOptionsWithActions = NotificationOptions & { actions?: { action: string; title: string }[] };
+
+/** The page a notification leads to when clicked, as a route of this app; undefined just brings the app forward. */
+function routeFor(notification: DueNotification): string | undefined {
+  return notification.type === "unfinished-azkar" ? `#/azkar?list=${encodeURIComponent(notification.category.id)}` : undefined;
+}
 
 /**
  * Fires a due notification through the service worker registration where
@@ -38,7 +45,7 @@ async function notify(notification: DueNotification, language: Language): Promis
     // The service worker handles the button (notification-sw.js); a plain `new Notification()` can't have any.
     const key = notificationKey(notification, new Date());
     const withSnooze: NotificationOptionsWithActions = key
-      ? { ...options, data: { key }, actions: [{ action: SNOOZE_ACTION, title: snoozeLabel(language) }] }
+      ? { ...options, data: { key, route: routeFor(notification) }, actions: [{ action: SNOOZE_ACTION, title: snoozeLabel(language) }] }
       : options;
     await registration.showNotification(title, withSnooze);
   } else {
@@ -79,6 +86,7 @@ export function startNotificationLoop(store: IndexedDbStore): () => void {
       setNotificationState: (state) => store.set(NOTIFICATION_STATE_KEY, state),
       notify: (notification, language) => void notify(notification, language),
       azkarCategories: AZKAR_CATEGORIES,
+      getAzkarProgress: () => store.get<unknown>(AZKAR_PROGRESS_STORAGE_KEY),
     });
   }
 
@@ -88,7 +96,11 @@ export function startNotificationLoop(store: IndexedDbStore): () => void {
   }
 
   function handleMessage(event: MessageEvent) {
-    const message = event.data as { type?: unknown; key?: unknown } | null;
+    const message = event.data as { type?: unknown; key?: unknown; route?: unknown } | null;
+    if (message?.type === OPEN_MESSAGE && typeof message.route === "string" && message.route.startsWith("#/")) {
+      window.location.hash = message.route;
+      return;
+    }
     const key = message?.type === SNOOZE_MESSAGE ? message.key : undefined;
     if (typeof key === "string") enqueue(() => snooze(key));
   }

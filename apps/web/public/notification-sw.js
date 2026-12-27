@@ -1,12 +1,12 @@
 // Loaded into the generated service worker (see workbox.importScripts in vite.config.ts).
-// The names here — "snooze", "manarah:snooze", "?snooze=" — are shared with src/notifications.ts.
+// The names here — "snooze", "manarah:snooze", "?snooze=", "manarah:open" — are shared with src/notifications.ts.
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  event.waitUntil(handleClick(event.action, event.notification.data && event.notification.data.key));
+  event.waitUntil(handleClick(event.action, event.notification.data || {}));
 });
 
-async function handleClick(action, key) {
+async function handleClick(action, { key, route }) {
   const scope = self.registration.scope;
   const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
   // Other sites can share this origin (github.io project pages), so only our own scope counts.
@@ -19,6 +19,10 @@ async function handleClick(action, key) {
     return;
   }
 
-  if (app) await app.focus();
-  else await self.clients.openWindow(scope);
+  if (app) {
+    if (route) app.postMessage({ type: "manarah:open", route });
+    await app.focus();
+  } else {
+    await self.clients.openWindow(scope + (route || ""));
+  }
 }

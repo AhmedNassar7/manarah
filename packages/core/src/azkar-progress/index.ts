@@ -14,10 +14,12 @@ export interface AzkarProgressState {
   date: string;
   /** Category id -> item id -> how many times it has been said today. */
   categories: Record<string, Record<string, number>>;
+  /** Category id -> when its tallies last changed, in epoch ms. Absent for a list tallied by a build before this existed. */
+  touchedAt: Record<string, number>;
 }
 
 export function emptyAzkarProgress(now: Date): AzkarProgressState {
-  return { date: dayKey(now), categories: {} };
+  return { date: dayKey(now), categories: {}, touchedAt: {} };
 }
 
 /** Validates saved tallies, and starts afresh when they are from an earlier day. */
@@ -35,7 +37,13 @@ export function normalizeAzkarProgress(value: unknown, now: Date): AzkarProgress
     }
     if (Object.keys(counts).length > 0) categories[categoryId] = counts;
   }
-  return { date: fresh.date, categories };
+  const touchedAt: Record<string, number> = {};
+  if (typeof raw.touchedAt === "object" && raw.touchedAt !== null) {
+    for (const [categoryId, at] of Object.entries(raw.touchedAt as Record<string, unknown>)) {
+      if (categoryId in categories && typeof at === "number" && Number.isFinite(at)) touchedAt[categoryId] = at;
+    }
+  }
+  return { date: fresh.date, categories, touchedAt };
 }
 
 /** The tallies for one list today (empty when none, or when the saved ones are from an earlier day). */
@@ -47,9 +55,15 @@ export function countsFor(state: AzkarProgressState, categoryId: string, now: Da
 export function setCounts(state: AzkarProgressState, categoryId: string, counts: Record<string, number>, now: Date): AzkarProgressState {
   const base = state.date === dayKey(now) ? state : emptyAzkarProgress(now);
   const categories = { ...base.categories };
-  if (Object.keys(counts).length === 0) delete categories[categoryId];
-  else categories[categoryId] = counts;
-  return { date: base.date, categories };
+  const touchedAt = { ...base.touchedAt };
+  if (Object.keys(counts).length === 0) {
+    delete categories[categoryId];
+    delete touchedAt[categoryId];
+  } else {
+    categories[categoryId] = counts;
+    touchedAt[categoryId] = now.getTime();
+  }
+  return { date: base.date, categories, touchedAt };
 }
 
 export interface ListProgress {

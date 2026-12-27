@@ -79,23 +79,33 @@ export function PrayerReminderSettings({ reminders, onChange }: PrayerReminderSe
   );
 }
 
-export interface FridayReminderSettingProps {
+export interface ReminderSwitchProps {
   enabled: boolean;
   onChange: (enabled: boolean) => void;
 }
 
-/** The weekly Friday-morning reminder, on or off. Fully controlled. */
-export function FridayReminderSetting({ enabled, onChange }: FridayReminderSettingProps) {
-  const { t } = useTranslation();
+function ReminderSwitch({ title, help, enabled, onChange }: ReminderSwitchProps & { title: string; help: string }) {
   return (
     <label className="settings-row">
       <div>
-        <strong>{t("reminders.friday")}</strong>
-        <p className="settings-hint">{t("reminders.fridayHelp")}</p>
+        <strong>{title}</strong>
+        <p className="settings-hint">{help}</p>
       </div>
       <input type="checkbox" checked={enabled} onChange={(event) => onChange(event.target.checked)} />
     </label>
   );
+}
+
+/** The weekly Friday-morning reminder, on or off. Fully controlled. */
+export function FridayReminderSetting(props: ReminderSwitchProps) {
+  const { t } = useTranslation();
+  return <ReminderSwitch {...props} title={t("reminders.friday")} help={t("reminders.fridayHelp")} />;
+}
+
+/** The nudge about a morning or evening list left unfinished, on or off. Fully controlled. */
+export function FinishAzkarSetting(props: ReminderSwitchProps) {
+  const { t } = useTranslation();
+  return <ReminderSwitch {...props} title={t("reminders.finishAzkar")} help={t("reminders.finishAzkarHelp")} />;
 }
 
 const OBSERVANCE_IDS = Object.keys(OBSERVANCE_REMINDER_POLICY);

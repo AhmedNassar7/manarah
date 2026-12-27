@@ -59,6 +59,11 @@ export function formatNotification(notification: DueNotification, language: Lang
       };
     case "friday":
       return { title: t("notification.fridayTitle"), body: t("notification.fridayBody") };
+    case "unfinished-azkar":
+      return {
+        title: t(notification.category.trigger === "evening" ? "notification.finishEvening" : "notification.finishMorning"),
+        body: t("notification.finishBody", { count: notification.remaining, total: notification.category.items.length }),
+      };
     case "observance": {
       const isEid = notification.observance === "eid-al-fitr" || notification.observance === "eid-al-adha";
       return {

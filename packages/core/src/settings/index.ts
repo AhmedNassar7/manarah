@@ -97,6 +97,8 @@ export interface UserSettings {
   mutedObservances: string[];
   /** Remind every Friday morning about Surat al-Kahf, salawat and going early to Jumu'ah. */
   fridayReminder: boolean;
+  /** One gentle reminder a day for a morning or evening list that was started and left unfinished. */
+  finishAzkarNudge: boolean;
   /** Per-prayer notification choices; prayers with no entry use the defaults (read through prayerReminderFor). */
   prayerReminders: PrayerReminders;
 }
@@ -130,6 +132,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   observanceReminders: true,
   mutedObservances: [],
   fridayReminder: true,
+  finishAzkarNudge: true,
   prayerReminders: {},
 };
 

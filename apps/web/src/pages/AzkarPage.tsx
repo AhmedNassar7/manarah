@@ -1,3 +1,4 @@
+import { useSearchParams } from "react-router-dom";
 import type { AzkarSchedule } from "@manarah/core";
 import { AZKAR_CATEGORIES, AZKAR_SECTIONS, QURANIC_DUA_CATEGORIES, QURANIC_DUA_SECTION, virtuesForItem, voicesForCategory } from "@manarah/data";
 import { AzkarBrowser, AzkarScheduleEditor, useTranslation } from "@manarah/ui";
@@ -45,6 +46,10 @@ export function AzkarPage({
   onCountsChange,
 }: AzkarPageProps) {
   const { t, language } = useTranslation();
+  // `#/azkar?list=27e` opens that list's section — where the "finish your azkar" notification leads.
+  const [params] = useSearchParams();
+  const list = params.get("list");
+  const linkedSectionId = list ? BROWSER_SECTIONS.find((s) => s.categoryIds.includes(list))?.id : undefined;
   // The recordings are files of the app itself (public/azkar-audio), found next to the page.
   const voicesFor = (categoryId: string) =>
     voicesForCategory(categoryId).map((v) => ({ id: v.id, name: language === "ar" ? v.nameAr : v.nameEn, credit: language === "ar" ? v.creditAr : v.creditEn, src: new URL(`azkar-audio/${v.file}`, document.baseURI).href }));
@@ -53,6 +58,8 @@ export function AzkarPage({
     <>
       <h2 className="section-title">{t("app.sectionAzkar")}</h2>
       <AzkarBrowser
+        key={linkedSectionId}
+        initialSectionId={linkedSectionId}
         sections={BROWSER_SECTIONS}
         categories={BROWSER_CATEGORIES}
         showTranslation={showTranslation}

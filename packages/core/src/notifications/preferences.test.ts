@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { AzkarCategory } from "../azkar-engine/index.js";
+import { emptyAzkarProgress, setCounts, type AzkarProgressState } from "../azkar-progress/index.js";
 import { hijriToGregorian } from "../hijri/index.js";
+import { computePrayerTimes } from "../prayer-times/index.js";
 import type { DailyPrayerTimes } from "../prayer-times/index.js";
 import { RAMADAN_COUNTDOWN_REMINDER_ID, type PrayerReminders } from "../reminders/index.js";
 import { DEFAULT_SETTINGS } from "../settings/index.js";
@@ -13,6 +15,7 @@ import {
   snoozeNotification,
   type DueNotification,
   type NotificationState,
+  unfinishedAzkar,
   type ScheduledAzkar,
 } from "./index.js";
 
@@ -182,6 +185,89 @@ describe("Friday reminder", () => {
       ).filter((d) => d.type === "friday").length;
     expect(await run({})).toBe(1);
     expect(await run({ fridayReminder: false })).toBe(0);
+  });
+});
+
+describe("finish-your-azkar nudge", () => {
+  const items = ["a", "b", "c"].map((id) => ({ id, arabic: id, repeatCount: id === "c" ? 3 : 1 }));
+  const morning: AzkarCategory = { id: "27", name: "Morning azkar", trigger: "morning", items };
+  const evening: AzkarCategory = { id: "27e", name: "Evening azkar", trigger: "evening", items };
+  const sleep: AzkarCategory = { id: "28", name: "Sleep", trigger: "before-sleep", items };
+  const lists = [morning, evening, sleep];
+  const tallied = (id: string, counts: Record<string, number>, when: Date) => setCounts(emptyAzkarProgress(when), id, counts, when);
+  const nudges = (now: Date, progress: AzkarProgressState, state?: NotificationState) => {
+    const result = check(now, { azkar: { ...noAzkar, unfinished: unfinishedAzkar(lists, progress, now) }, state });
+    return { ...result, due: result.due.filter((d) => d.type === "unfinished-azkar") };
+  };
+
+  it("comes once, half an hour after a started list was last touched", () => {
+    const progress = tallied("27", { a: 1 }, at("08:00"));
+    expect(nudges(at("08:29"), progress).due).toEqual([]);
+    const first = nudges(at("08:30"), progress);
+    expect(first.due).toEqual([{ type: "unfinished-azkar", category: morning, remaining: 2 }]);
+    expect(nudges(at("08:31"), progress, first.nextState).due).toEqual([]);
+    // Going back to it and leaving it again doesn't earn a second one.
+    expect(nudges(at("10:30"), tallied("27", { a: 1, b: 1 }, at("09:00")), first.nextState).due).toEqual([]);
+  });
+
+  it("counts a dhikr that is only part-way through as still to say", () => {
+    expect(nudges(at("08:30"), tallied("27", { c: 2 }, at("08:00"))).due).toMatchObject([{ remaining: 3 }]);
+  });
+
+  it("says nothing about a list that is finished, was never started, or isn't a morning or evening one", () => {
+    expect(nudges(at("09:00"), tallied("27", { a: 1, b: 1, c: 3 }, at("08:00"))).due).toEqual([]);
+    expect(nudges(at("09:00"), emptyAzkarProgress(at("09:00"))).due).toEqual([]);
+    expect(nudges(at("16:30"), tallied("28", { a: 1 }, at("08:00"))).due).toEqual([]);
+  });
+
+  it("keeps the morning list to before Dhuhr and the evening one to between Asr and Isha", () => {
+    expect(nudges(at("11:59"), tallied("27", { a: 1 }, at("08:00"))).due).toHaveLength(1);
+    expect(nudges(at("12:00"), tallied("27", { a: 1 }, at("08:00"))).due).toEqual([]);
+    const eveningStarted = tallied("27e", { a: 1 }, at("14:00"));
+    expect(nudges(at("15:29"), eveningStarted).due).toEqual([]);
+    expect(nudges(at("15:30"), eveningStarted).due).toMatchObject([{ category: { id: "27e" } }]);
+    expect(nudges(at("19:30"), eveningStarted).due).toEqual([]);
+  });
+
+  it("can be snoozed, but not once the list is finished or being said again", () => {
+    const pressed = at("08:32");
+    const progress = tallied("27", { a: 1 }, at("08:00"));
+    const shown = nudges(pressed, progress);
+    const state = snoozeNotification(shown.nextState, notificationKey(shown.due[0], pressed)!, pressed);
+    expect(nudges(at("08:42"), progress, state).due).toHaveLength(1);
+    expect(nudges(at("08:42"), tallied("27", { a: 1, b: 1, c: 3 }, at("08:35")), state).due).toEqual([]);
+    expect(nudges(at("08:42"), tallied("27", { a: 1, b: 1 }, at("08:40")), state).due).toEqual([]);
+  });
+
+  it("reads state saved before it existed", () => {
+    const { nudgedAzkar: _omitted, ...older } = initialNotificationState(DAY);
+    expect(nudges(at("08:30"), tallied("27", { a: 1 }, at("08:00")), older as NotificationState).due).toHaveLength(1);
+  });
+
+  it("follows the saved settings and the saved tallies", async () => {
+    const coordinates = { latitude: 30.1317, longitude: 31.3382 };
+    // An hour before the real Dhuhr, on a list left alone for 40 minutes.
+    const dhuhr = computePrayerTimes(coordinates, at("12:00"), DEFAULT_SETTINGS.prayerTimesSettings).dhuhr;
+    const now = new Date(dhuhr.getTime() - 60 * 60_000);
+    const saved = tallied("27", { a: 1 }, new Date(now.getTime() - 40 * 60_000));
+    const run = async (settings: Partial<typeof DEFAULT_SETTINGS>, getAzkarProgress?: () => Promise<unknown>) =>
+      (
+        await runNotificationCheck({
+          getSettings: async () => ({ ...DEFAULT_SETTINGS, coordinates, ...settings }),
+          getNotificationState: async () => undefined,
+          setNotificationState: async () => {},
+          notify: () => {},
+          azkarCategories: lists,
+          getAzkarProgress,
+          now,
+        })
+      ).filter((d) => d.type === "unfinished-azkar").length;
+
+    expect(await run({}, async () => saved)).toBe(1);
+    expect(await run({ finishAzkarNudge: false }, async () => saved)).toBe(0);
+    expect(await run({ azkarSchedules: [{ categoryId: "27", trigger: "morning", muted: true }] }, async () => saved)).toBe(0);
+    expect(await run({}, async () => undefined)).toBe(0);
+    expect(await run({})).toBe(0);
   });
 });
 

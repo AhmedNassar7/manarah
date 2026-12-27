@@ -116,6 +116,22 @@ describe("formatNotification — Friday", () => {
   });
 });
 
+describe("formatNotification — unfinished azkar", () => {
+  const item = (id: string) => ({ id, arabic: id, repeatCount: 1 });
+  const list = (trigger: "morning" | "evening"): AzkarCategory => ({ id: "x", name: "x", trigger, items: [item("a"), item("b"), item("c")] });
+
+  it("names the list and how much is left, in both languages", () => {
+    expect(formatNotification({ type: "unfinished-azkar", category: list("morning"), remaining: 2 }, "en")).toEqual({
+      title: "Finish your morning azkar?",
+      body: "2 of 3 left. Pick up where you left off.",
+    });
+    expect(formatNotification({ type: "unfinished-azkar", category: list("evening"), remaining: 2 }, "ar")).toEqual({
+      title: "هل تكمل أذكار المساء؟",
+      body: "بقي 2 من 3. تابع من حيث توقفت.",
+    });
+  });
+});
+
 describe("formatNotification — early reminders and snooze", () => {
   it("says how long is left before the prayer", () => {
     expect(formatNotification({ type: "prayer-soon", prayer: "dhuhr", minutes: 10 }, "en")).toEqual({

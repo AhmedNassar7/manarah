@@ -11,6 +11,7 @@ import { useInstall } from "../install.js";
 import { appShareUrl } from "../share-url.js";
 import {
   FeedbackForm,
+  FinishAzkarSetting,
   FridayReminderSetting,
   Icon,
   InstallGuide,
@@ -169,6 +170,10 @@ export function SettingsPage({ settings, onSettingsChange, onPrayerSettingsChang
           <FridayReminderSetting
             enabled={settings.fridayReminder}
             onChange={(fridayReminder) => onSettingsChange({ fridayReminder })}
+          />
+          <FinishAzkarSetting
+            enabled={settings.finishAzkarNudge}
+            onChange={(finishAzkarNudge) => onSettingsChange({ finishAzkarNudge })}
           />
         </Section>
 

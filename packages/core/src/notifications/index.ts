@@ -4,6 +4,7 @@ import {
   type AzkarCategory,
   type AzkarTrigger,
 } from "../azkar-engine/index.js";
+import { countsFor, listProgress, normalizeAzkarProgress, type AzkarProgressState } from "../azkar-progress/index.js";
 import { hijriDateOfCivilDay, observancesOn, ramadanStatus, toCalendarDate, type HijriDate } from "../hijri/index.js";
 import type { DailyPrayerTimes } from "../prayer-times/index.js";
 import { computePrayerTimes } from "../prayer-times/index.js";
@@ -34,6 +35,8 @@ export interface NotificationState {
   snoozed: SnoozedNotification[];
   /** Whether this Friday's reminder was already handled. */
   firedFriday: boolean;
+  /** Category ids of unfinished lists already nudged about today. */
+  nudgedAzkar: string[];
 }
 
 export interface SnoozedNotification {
@@ -46,8 +49,9 @@ export interface SnoozedNotification {
 /** State persisted by older builds: only morning azkar tracked before reminder slots existed, and later fields missing. */
 type LegacyNotificationState = Omit<
   NotificationState,
-  "firedAzkarSlots" | "firedObservances" | "firedBeforePrayers" | "snoozed" | "firedFriday"
+  "firedAzkarSlots" | "firedObservances" | "firedBeforePrayers" | "snoozed" | "firedFriday" | "nudgedAzkar"
 > & {
+  nudgedAzkar?: string[];
   firedFriday?: boolean;
   firedBeforePrayers?: string[];
   snoozed?: SnoozedNotification[];
@@ -72,7 +76,9 @@ export type DueNotification =
   | { type: "custom-azkar"; category: AzkarCategory; time: string }
   | { type: "observance"; observance: string; when: ObservanceWhen }
   | { type: "ramadan-countdown"; daysAway: number }
-  | { type: "friday" };
+  | { type: "friday" }
+  /** A morning or evening list with `remaining` of its dhikr still to say. */
+  | { type: "unfinished-azkar"; category: AzkarCategory; remaining: number };
 
 /** How many days before Ramadan to say so: a month out (time to prepare) and a week out. */
 export const RAMADAN_COUNTDOWN_MILESTONES: readonly number[] = [30, 7];
@@ -132,6 +138,40 @@ export interface CustomTimeAzkar {
 export interface ScheduledAzkar {
   byTrigger: Partial<Record<AzkarTrigger, AzkarCategory[]>>;
   customTime: CustomTimeAzkar[];
+  /** Today's started-but-unfinished lists; leave out for no nudges. */
+  unfinished?: UnfinishedAzkar[];
+}
+
+export interface UnfinishedAzkar {
+  category: AzkarCategory;
+  /** How many of its dhikr are still to be completed. */
+  remaining: number;
+  /** When the list was last tallied, in epoch ms. */
+  touchedAt: number;
+}
+
+/** How long a started list has to be left alone before the nudge — long enough that nobody is interrupted while reciting. */
+export const FINISH_NUDGE_IDLE_MS = 30 * 60_000;
+
+/**
+ * The morning and evening lists that were started today and not finished. One
+ * that wasn't started isn't here: many people say their adhkar from memory or
+ * a book, and the app has no business telling them they haven't.
+ */
+export function unfinishedAzkar(categories: AzkarCategory[], progress: AzkarProgressState, now: Date): UnfinishedAzkar[] {
+  return categories.flatMap((category) => {
+    if (category.trigger !== "morning" && category.trigger !== "evening") return [];
+    const touchedAt = progress.touchedAt[category.id];
+    const counts = countsFor(progress, category.id, now);
+    if (touchedAt === undefined || Object.keys(counts).length === 0) return [];
+    const { total, completed, allDone } = listProgress(category.items, counts);
+    return allDone ? [] : [{ category, remaining: total - completed, touchedAt }];
+  });
+}
+
+/** Whether to still suggest finishing a list: the morning one until Dhuhr, the evening one from Asr until Isha. */
+function isTimeToFinish(category: AzkarCategory, now: Date, times: DailyPrayerTimes): boolean {
+  return category.trigger === "morning" ? now >= times.fajr && now < times.dhuhr : now >= times.asr && now < times.isha;
 }
 
 /** How long after a scheduled time a notification is still worth showing; later than this it's marked handled silently. */
@@ -187,6 +227,7 @@ export function initialNotificationState(dateKey: string): NotificationState {
     firedObservances: [],
     snoozed: [],
     firedFriday: false,
+    nudgedAzkar: [],
   };
 }
 
@@ -205,6 +246,7 @@ function stateForToday(previous: NotificationState | LegacyNotificationState, to
     firedObservances: legacy.firedObservances ? [...legacy.firedObservances] : [],
     snoozed,
     firedFriday: legacy.firedFriday ?? false,
+    nudgedAzkar: [...(legacy.nudgedAzkar ?? [])],
   };
 }
 
@@ -237,6 +279,8 @@ export function notificationKey(notification: DueNotification, now: Date): strin
       return `countdown:${localDateKey(now)}:${notification.daysAway}`;
     case "friday":
       return `friday:${localDateKey(now)}`;
+    case "unfinished-azkar":
+      return `unfinished:${notification.category.id}`;
   }
 }
 
@@ -255,7 +299,7 @@ function prayerInProgress(now: Date, times: DailyPrayerTimes): PrayerName | unde
 /**
  * The notification a snoozed key stands for, or undefined if showing it now
  * would be wrong: the prayer's time has gone, its "today"/"tomorrow" was said
- * on an earlier day, or its azkar have since been muted.
+ * on an earlier day, or its azkar have since been muted — or finished.
  */
 function resolveSnoozed(
   key: string,
@@ -295,6 +339,14 @@ function resolveSnoozed(
     }
     case "friday":
       return value === localDateKey(now) && isFridayMorning(now, times) ? { type: "friday" } : undefined;
+    case "unfinished": {
+      const list = azkar.unfinished?.find((u) => u.category.id === value);
+      // Touched during the snooze means they went back to it, and may be in the middle of it now.
+      if (!list || !isTimeToFinish(list.category, now, times) || now.getTime() - list.touchedAt < SNOOZE_MINUTES * 60_000) {
+        return undefined;
+      }
+      return { type: "unfinished-azkar", category: list.category, remaining: list.remaining };
+    }
     default:
       return undefined;
   }
@@ -443,6 +495,13 @@ export function computeDueNotifications(
     state.firedFriday = true;
   }
 
+  for (const { category, remaining, touchedAt } of azkar.unfinished ?? []) {
+    if (state.nudgedAzkar.includes(category.id) || !isTimeToFinish(category, now, times)) continue;
+    if (now.getTime() - touchedAt < FINISH_NUDGE_IDLE_MS) continue;
+    due.push({ type: "unfinished-azkar", category, remaining });
+    state.nudgedAzkar.push(category.id);
+  }
+
   const elapsed = state.snoozed.filter((s) => now.getTime() >= s.at);
   state.snoozed = state.snoozed.filter((s) => now.getTime() < s.at);
   for (const snoozed of elapsed) {
@@ -462,6 +521,8 @@ export interface NotificationCheckDeps {
   notify: (notification: DueNotification, language: Language) => void;
   /** All default azkar categories; per-category overrides come from settings.azkarSchedules. */
   azkarCategories: AzkarCategory[];
+  /** Today's azkar tallies as saved, where the platform has the lists (the extension doesn't) — for the "finish your azkar" nudge. */
+  getAzkarProgress?: () => Promise<unknown>;
   /** Injectable for tests; defaults to the real current time. */
   now?: Date;
 }
@@ -500,11 +561,20 @@ export async function runNotificationCheck(deps: NotificationCheckDeps): Promise
   const customTime: CustomTimeAzkar[] = assignments
     .filter((a): a is typeof a & { customTime: string } => a.trigger === "custom-time" && !!a.customTime)
     .map((a) => ({ category: a.category, time: a.customTime }));
+  // From the assignments, so a list whose reminders are muted isn't nudged about either.
+  const unfinished =
+    settings.finishAzkarNudge && deps.getAzkarProgress
+      ? unfinishedAzkar(
+          assignments.map((a) => a.category),
+          normalizeAzkarProgress(await deps.getAzkarProgress(), now),
+          now
+        )
+      : undefined;
 
   const { due, nextState } = computeDueNotifications(
     now,
     times,
-    { byTrigger, customTime },
+    { byTrigger, customTime, unfinished },
     previousState,
     settings.observanceReminders
       ? { adjustment: settings.hijriAdjustment, muted: settings.mutedObservances }

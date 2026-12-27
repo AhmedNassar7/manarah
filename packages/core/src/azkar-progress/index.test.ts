@@ -78,6 +78,22 @@ describe("today's saved tallies", () => {
     expect(s.categories).toEqual({});
   });
 
+  it("remembers when each list was last touched, and forgets it when the list is cleared or the day turns", () => {
+    const later = new Date(noon.getTime() + 60_000);
+    let s = setCounts(emptyAzkarProgress(noon), "27", { a: 1 }, noon);
+    s = setCounts(s, "27e", { a: 1 }, later);
+    expect(s.touchedAt).toEqual({ "27": noon.getTime(), "27e": later.getTime() });
+    expect(normalizeAzkarProgress(JSON.parse(JSON.stringify(s)), noon)).toEqual(s);
+    expect(setCounts(s, "27", {}, later).touchedAt).toEqual({ "27e": later.getTime() });
+    expect(setCounts(s, "27", { a: 1 }, tomorrow).touchedAt).toEqual({ "27": tomorrow.getTime() });
+  });
+
+  it("reads tallies saved before that was recorded, and drops malformed times", () => {
+    const saved = { date: "2026-11-05", categories: { "27": { a: 1 } } };
+    expect(normalizeAzkarProgress(saved, noon)).toEqual({ ...saved, touchedAt: {} });
+    expect(normalizeAzkarProgress({ ...saved, touchedAt: { "27": "x", other: 5 } }, noon).touchedAt).toEqual({});
+  });
+
   it("drops saved tallies from an earlier day, and malformed ones", () => {
     expect(normalizeAzkarProgress({ date: "2026-11-04", categories: { "27": { a: 1 } } }, noon)).toEqual(emptyAzkarProgress(noon));
     for (const bad of [undefined, null, 3, "x"]) expect(normalizeAzkarProgress(bad, noon)).toEqual(emptyAzkarProgress(noon));

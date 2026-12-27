@@ -89,6 +89,7 @@ pnpm workspace monorepo, no Turborepo:
 | Azkar before sleep | 1 hour after Isha, clamped to 23:59 (no bedtime is known; remap a category to a custom time for an exact one) |
 | Custom-time azkar | The time set per category in azkar settings |
 | Friday reminder | Friday morning, once, from sunrise until Dhuhr (whenever in that time the app is first running); on by default, one switch |
+| Finish your azkar (web only) | Once a day per list, 30 minutes after a started morning or evening list was last touched; morning until Dhuhr, evening from Asr until Isha |
 | Islamic observances | The evening before, at Maghrib (when the Islamic day begins); and again at Fajr on the day for the new year, start of Ramadan and the two Eids — see "Hijri calendar" |
 
 Each fires at most once a day, and anything whose time passed more than 30 minutes ago is marked handled silently rather than delivered — so opening the web app in the evening doesn't dump the whole day's reminders at once. Core's `computeDueNotifications` returns structured, language-neutral `DueNotification`s; `formatNotification` (`@manarah/ui/notifications`, React-free so the extension service worker can import it) renders them in the user's language, with Hisn al-Muslim's Arabic category titles in Arabic. New `"morning-evening"` azkar trigger is category 27's default. Per-prayer and per-observance choices, early reminders and snooze: see "Reminder controls" below.
@@ -115,7 +116,7 @@ Orchestration logic that glues a pure decision function to a platform API is ref
 - [x] Bundle size: verse text and city list lazy `import()`-loaded per-surah/on-search, keeping PWA precache under Workbox's default 2MB-per-file limit (verified by direct bundle inspection)
 - [x] CI: `ci.yml` (typecheck + test + both builds on every push/PR), `deploy-web.yml` (tests gate the Pages deploy)
 
-**Test count**: 1,282 tests passing across all 4 packages (`core` 467, `storage` 17, `data` 170, `ui` 628), as of 2026-12-27, plus `pnpm typecheck` clean (it is CI's first step) and both `pnpm --filter web build` and `pnpm --filter extension build` succeeding.
+**Test count**: 1,293 tests passing across all 4 packages (`core` 476, `storage` 17, `data` 170, `ui` 630), as of 2026-12-27, plus `pnpm typecheck` clean (it is CI's first step) and both `pnpm --filter web build` and `pnpm --filter extension build` succeeding.
 
 ### Prayer / Qibla / Azkar polish — ✅ done (2026-09-30, on request)
 
@@ -551,11 +552,23 @@ One notification each Friday morning: read Surat al-Kahf, send abundant salawat,
 - **Sources for naming these three:** going early — Bukhari 881; abundant salawat on Friday — Abu Dawud 1047 (graded sahih by al-Albani and others, weak by Zubair Ali Zai), both read in the app's own hadith source. Al-Kahf on Friday rests on a narration from Abu Sa'id al-Khudri (al-Hakim, al-Bayhaqi) whose grading, and whether it is the Prophet's saying or the Companion's, is debated; only secondary sources were checked. So the text names the practices and claims **no virtue or reward** for any of them.
 - **Not done:** the prayer's own notification still says "Dhuhr" on Fridays, not "Jumu'ah" — mosques set their own Jumu'ah time, which the app doesn't know.
 
+## "Finish your azkar" nudge — ✅ done (2026-12-27; the third item of "worth adding" below)
+
+If the morning or evening list was started in the app and left unfinished, one notification: "Finish your evening azkar? 20 of 21 left. Pick up where you left off." `UserSettings.finishAzkarNudge`, on by default, with its switch under Notifications in Settings.
+
+- **Only a list that was started.** Many people say their adhkar from memory or a book, so an untouched list says nothing about them and is never mentioned.
+- **Never in the middle of reciting:** 30 minutes after the last tap (`FINISH_NUDGE_IDLE_MS`), which is why `AzkarProgressState` now records `touchedAt` per list. Once per list per day, even if the list is picked up and left again.
+- **When:** the morning list until Dhuhr, the evening list from Asr until Isha. These are only the hours for a reminder, not a ruling on when the adhkar may be said.
+- **Respects** a muted list (azkar settings). Snoozing it is dropped if the list has since been finished or gone back to.
+- **Clicking it opens that list:** `#/azkar?list=27e` is now a link to a list's section, and a notification can carry a route (`notification-sw.js`, "manarah:open").
+- **Web only:** the extension has no azkar lists, so it has nothing to track and shows no switch.
+- **Verified** in Chrome on the built app with a shifted clock: one dhikr said at 15:30, nothing then, the nudge at 16:05, its click opening the evening list at dhikr 2, and no second nudge at 16:20 (the notification itself and the click were stand-ins, as with snooze).
+
 ## Notifications — where it stands and what is worth adding (2026-11-05)
 
 **In the plan and built:** prayer times; azkar after each prayer; morning azkar at Fajr and evening azkar at Asr (now separate lists); azkar before sleep; custom-time azkar; Islamic observances the evening before and on the day; the Ramadan countdown; all in Arabic and English, each at most once a day, stale ones dropped silently. **The big limit, by design:** on the web they fire only while the app is open in a tab (and in the extension, only while the browser is running). A PWA cannot be woken by the system without a push server, and the zero-server rule rules that out — it is the single biggest gap between this and a native app. Not built: desktop (Tauri) and phone (Capacitor) apps, which *would* schedule real background notifications.
 
-**Worth adding, in order:** (1) ✅ **per-prayer and per-observance on/off, "N minutes before", snooze** — done 2026-12-27, see "Reminder controls" above; (2) ✅ **Friday (Jumu'ah)** — done 2026-12-27, see "Friday reminder" above: a weekly reminder for Surat al-Kahf, salawat and going early; (3) **a "finish your adhkar" nudge** — now possible, because the app knows whether today's morning/evening list is done (gentle, once, no streak-shaming); (4) **adhan sound** as an option; (5) the real fix for closed-app notifications: a free serverless push relay (Web Push needs a small server to hold subscriptions) — a deliberate departure from "zero servers", so it needs a decision, not a default.
+**Worth adding, in order:** (1) ✅ **per-prayer and per-observance on/off, "N minutes before", snooze** — done 2026-12-27, see "Reminder controls" above; (2) ✅ **Friday (Jumu'ah)** — done 2026-12-27, see "Friday reminder" above: a weekly reminder for Surat al-Kahf, salawat and going early; (3) ✅ **a "finish your adhkar" nudge** — done 2026-12-27, see "Finish your azkar" above: possible because the app knows whether today's morning/evening list is done (gentle, once, no streak-shaming); (4) **adhan sound** as an option; (5) the real fix for closed-app notifications: a free serverless push relay (Web Push needs a small server to hold subscriptions) — a deliberate departure from "zero servers", so it needs a decision, not a default.
 
 ## Testing strategy — ✅ framework in place, coverage ongoing
 
