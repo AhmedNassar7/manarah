@@ -95,6 +95,8 @@ export interface UserSettings {
   observanceReminders: boolean;
   /** Observances whose reminder is off (ids from OBSERVANCE_REMINDER_POLICY, or RAMADAN_COUNTDOWN_REMINDER_ID); only matters while `observanceReminders` is on. */
   mutedObservances: string[];
+  /** Remind every Friday morning about Surat al-Kahf, salawat and going early to Jumu'ah. */
+  fridayReminder: boolean;
   /** Per-prayer notification choices; prayers with no entry use the defaults (read through prayerReminderFor). */
   prayerReminders: PrayerReminders;
 }
@@ -127,6 +129,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   theme: "auto",
   observanceReminders: true,
   mutedObservances: [],
+  fridayReminder: true,
   prayerReminders: {},
 };
 

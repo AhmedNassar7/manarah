@@ -32,6 +32,8 @@ export interface NotificationState {
   firedObservances: string[];
   /** Notifications the user asked to be shown again; unlike the rest, these survive midnight. */
   snoozed: SnoozedNotification[];
+  /** Whether this Friday's reminder was already handled. */
+  firedFriday: boolean;
 }
 
 export interface SnoozedNotification {
@@ -44,8 +46,9 @@ export interface SnoozedNotification {
 /** State persisted by older builds: only morning azkar tracked before reminder slots existed, and later fields missing. */
 type LegacyNotificationState = Omit<
   NotificationState,
-  "firedAzkarSlots" | "firedObservances" | "firedBeforePrayers" | "snoozed"
+  "firedAzkarSlots" | "firedObservances" | "firedBeforePrayers" | "snoozed" | "firedFriday"
 > & {
+  firedFriday?: boolean;
   firedBeforePrayers?: string[];
   snoozed?: SnoozedNotification[];
   firedAzkarSlots?: string[];
@@ -68,7 +71,8 @@ export type DueNotification =
   | { type: "azkar-reminder"; slot: AzkarReminderSlotId; categories: AzkarCategory[] }
   | { type: "custom-azkar"; category: AzkarCategory; time: string }
   | { type: "observance"; observance: string; when: ObservanceWhen }
-  | { type: "ramadan-countdown"; daysAway: number };
+  | { type: "ramadan-countdown"; daysAway: number }
+  | { type: "friday" };
 
 /** How many days before Ramadan to say so: a month out (time to prepare) and a week out. */
 export const RAMADAN_COUNTDOWN_MILESTONES: readonly number[] = [30, 7];
@@ -182,6 +186,7 @@ export function initialNotificationState(dateKey: string): NotificationState {
     firedCustomAzkar: [],
     firedObservances: [],
     snoozed: [],
+    firedFriday: false,
   };
 }
 
@@ -199,6 +204,7 @@ function stateForToday(previous: NotificationState | LegacyNotificationState, to
     firedCustomAzkar: [...previous.firedCustomAzkar],
     firedObservances: legacy.firedObservances ? [...legacy.firedObservances] : [],
     snoozed,
+    firedFriday: legacy.firedFriday ?? false,
   };
 }
 
@@ -229,7 +235,14 @@ export function notificationKey(notification: DueNotification, now: Date): strin
       return `observance:${localDateKey(now)}:${notification.when}:${notification.observance}`;
     case "ramadan-countdown":
       return `countdown:${localDateKey(now)}:${notification.daysAway}`;
+    case "friday":
+      return `friday:${localDateKey(now)}`;
   }
+}
+
+/** Friday between sunrise and Dhuhr — once Jumu'ah has come in, "go early" is too late to say. */
+function isFridayMorning(now: Date, times: DailyPrayerTimes): boolean {
+  return now.getDay() === 5 && now >= times.sunrise && now < times.dhuhr;
 }
 
 /** The prayer whose time it is: none between sunrise and Dhuhr, and still Isha after midnight until Fajr. */
@@ -280,6 +293,8 @@ function resolveSnoozed(
       if (value !== localDateKey(now) || !RAMADAN_COUNTDOWN_MILESTONES.includes(daysAway)) return undefined;
       return { type: "ramadan-countdown", daysAway };
     }
+    case "friday":
+      return value === localDateKey(now) && isFridayMorning(now, times) ? { type: "friday" } : undefined;
     default:
       return undefined;
   }
@@ -319,8 +334,10 @@ function resolveTimeToday(time: string, reference: Date): Date {
  * evening) is marked handled without notifying, rather than delivering a
  * burst of the whole day's reminders at once.
  *
- * An early "N minutes before" reminder is the exception to that window: it is
- * worth showing right up to the prayer's time, and never after it. What a user
+ * Two are exceptions to that window. An early "N minutes before" reminder is
+ * worth showing right up to the prayer's time, and never after it; the Friday
+ * reminder, from sunrise until Dhuhr, whenever in that time the app is first
+ * running (sunrise, so it doesn't pile onto Fajr's notifications). What a user
  * has switched off is still marked handled, so switching it back on doesn't
  * bring up something that already passed.
  *
@@ -333,7 +350,8 @@ export function computeDueNotifications(
   azkar: ScheduledAzkar,
   previousState: NotificationState | LegacyNotificationState,
   observances?: ObservanceReminderOptions,
-  prayerReminders?: PrayerReminders
+  prayerReminders?: PrayerReminders,
+  fridayReminder = false
 ): { due: DueNotification[]; nextState: NotificationState } {
   const state = stateForToday(previousState, localDateKey(now));
   const due: DueNotification[] = [];
@@ -420,6 +438,11 @@ export function computeDueNotifications(
     }
   }
 
+  if (!state.firedFriday && isFridayMorning(now, times)) {
+    if (fridayReminder) due.push({ type: "friday" });
+    state.firedFriday = true;
+  }
+
   const elapsed = state.snoozed.filter((s) => now.getTime() >= s.at);
   state.snoozed = state.snoozed.filter((s) => now.getTime() < s.at);
   for (const snoozed of elapsed) {
@@ -486,7 +509,8 @@ export async function runNotificationCheck(deps: NotificationCheckDeps): Promise
     settings.observanceReminders
       ? { adjustment: settings.hijriAdjustment, muted: settings.mutedObservances }
       : undefined,
-    settings.prayerReminders
+    settings.prayerReminders,
+    settings.fridayReminder
   );
 
   for (const notification of due) {

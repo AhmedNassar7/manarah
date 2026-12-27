@@ -35,7 +35,7 @@ const azkar: ScheduledAzkar = {
 
 function check(
   now: Date,
-  options: { reminders?: PrayerReminders; state?: NotificationState; azkar?: ScheduledAzkar; day?: string; muted?: string[] } = {}
+  options: { reminders?: PrayerReminders; state?: NotificationState; azkar?: ScheduledAzkar; day?: string; muted?: string[]; friday?: boolean } = {}
 ) {
   const day = options.day ?? DAY;
   return computeDueNotifications(
@@ -44,7 +44,8 @@ function check(
     options.azkar ?? noAzkar,
     options.state ?? initialNotificationState(day),
     options.muted ? { adjustment: 0, muted: options.muted } : undefined,
-    options.reminders
+    options.reminders,
+    options.friday
   );
 }
 
@@ -112,6 +113,75 @@ describe("per-observance on/off", () => {
       check(at("05:01", month), { day: month, muted }).due.filter((d) => d.type === "ramadan-countdown").length;
     expect(count([RAMADAN_COUNTDOWN_REMINDER_ID])).toBe(0);
     expect(count(["ramadan-start"])).toBe(1);
+  });
+});
+
+describe("Friday reminder", () => {
+  const FRIDAY = "2026-09-18";
+  const fridays = (now: Date, options: { day?: string; state?: NotificationState; friday?: boolean } = {}) => {
+    const result = check(now, { day: FRIDAY, friday: true, ...options });
+    return { ...result, count: result.due.filter((d) => d.type === "friday").length };
+  };
+
+  it("comes once on Friday, from sunrise", () => {
+    expect(fridays(at("06:19", FRIDAY)).count).toBe(0);
+    const first = fridays(at("06:20", FRIDAY));
+    expect(first.due).toEqual([{ type: "friday" }]);
+    expect(fridays(at("06:21", FRIDAY), { state: first.nextState }).count).toBe(0);
+  });
+
+  it("still comes when the app is first opened later that morning, but not from Dhuhr on", () => {
+    expect(fridays(at("10:00", FRIDAY)).count).toBe(1);
+    expect(fridays(at("11:59", FRIDAY)).count).toBe(1);
+    expect(fridays(at("12:00", FRIDAY)).count).toBe(0);
+  });
+
+  it("comes on no other day of the week, and again the next Friday", () => {
+    const counts = [18, 19, 20, 21, 22, 23, 24, 25].map((d) => fridays(at("08:00", `2026-09-${d}`), { day: `2026-09-${d}` }).count);
+    expect(counts).toEqual([1, 0, 0, 0, 0, 0, 0, 1]);
+    const thisWeek = fridays(at("08:00", FRIDAY)).nextState;
+    expect(fridays(at("08:00", "2026-09-25"), { day: "2026-09-25", state: thisWeek }).count).toBe(1);
+  });
+
+  it("stays quiet when off, and isn't brought up by switching it on later that morning", () => {
+    const off = fridays(at("08:00", FRIDAY), { friday: false });
+    expect(off.count).toBe(0);
+    expect(fridays(at("08:05", FRIDAY), { state: off.nextState }).count).toBe(0);
+  });
+
+  it("can be snoozed, but not past Dhuhr or into another day", () => {
+    const key = notificationKey({ type: "friday" }, at("08:00", FRIDAY))!;
+    const snoozedAt = (time: string, day = FRIDAY) => {
+      const pressed = at(time, day);
+      const state = snoozeNotification(fridays(pressed, { day }).nextState, key, pressed);
+      return fridays(new Date(pressed.getTime() + SNOOZE_MINUTES * 60_000), { day, state }).count;
+    };
+    expect(snoozedAt("08:00")).toBe(1);
+    expect(snoozedAt("11:55")).toBe(0);
+    expect(snoozedAt("08:00", "2026-09-19")).toBe(0);
+    expect(snoozedAt("08:00", "2026-09-25")).toBe(0);
+  });
+
+  it("reads state saved before it existed", () => {
+    const { firedFriday: _omitted, ...older } = initialNotificationState(FRIDAY);
+    expect(fridays(at("08:00", FRIDAY), { state: older as NotificationState }).count).toBe(1);
+  });
+
+  it("follows the saved setting, and is on by default", async () => {
+    const run = async (settings: Partial<typeof DEFAULT_SETTINGS>) =>
+      (
+        await runNotificationCheck({
+          getSettings: async () => ({ ...DEFAULT_SETTINGS, coordinates: { latitude: 30.1317, longitude: 31.3382 }, ...settings }),
+          getNotificationState: async () => undefined,
+          setNotificationState: async () => {},
+          notify: () => {},
+          azkarCategories: [],
+          // Halfway between sunrise and noon in Cairo, whatever time zone the tests run in.
+          now: new Date("2026-09-18T07:00:00Z"),
+        })
+      ).filter((d) => d.type === "friday").length;
+    expect(await run({})).toBe(1);
+    expect(await run({ fridayReminder: false })).toBe(0);
   });
 });
 

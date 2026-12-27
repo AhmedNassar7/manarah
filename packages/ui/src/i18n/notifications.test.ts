@@ -105,6 +105,17 @@ describe("formatNotification — Ramadan countdown", () => {
   });
 });
 
+describe("formatNotification — Friday", () => {
+  it("names the three things in both languages", () => {
+    const en = formatNotification({ type: "friday" }, "en");
+    expect(en.title).toBe("It's Friday");
+    for (const part of ["al-Kahf", "salawat", "early"]) expect(en.body).toContain(part);
+    const ar = formatNotification({ type: "friday" }, "ar");
+    expect(ar.title).toBe("اليوم الجمعة");
+    for (const part of ["سورة الكهف", "الصلاة على النبي", "بكّر"]) expect(ar.body).toContain(part);
+  });
+});
+
 describe("formatNotification — early reminders and snooze", () => {
   it("says how long is left before the prayer", () => {
     expect(formatNotification({ type: "prayer-soon", prayer: "dhuhr", minutes: 10 }, "en")).toEqual({

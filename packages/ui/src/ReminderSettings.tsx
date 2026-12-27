@@ -79,6 +79,25 @@ export function PrayerReminderSettings({ reminders, onChange }: PrayerReminderSe
   );
 }
 
+export interface FridayReminderSettingProps {
+  enabled: boolean;
+  onChange: (enabled: boolean) => void;
+}
+
+/** The weekly Friday-morning reminder, on or off. Fully controlled. */
+export function FridayReminderSetting({ enabled, onChange }: FridayReminderSettingProps) {
+  const { t } = useTranslation();
+  return (
+    <label className="settings-row">
+      <div>
+        <strong>{t("reminders.friday")}</strong>
+        <p className="settings-hint">{t("reminders.fridayHelp")}</p>
+      </div>
+      <input type="checkbox" checked={enabled} onChange={(event) => onChange(event.target.checked)} />
+    </label>
+  );
+}
+
 const OBSERVANCE_IDS = Object.keys(OBSERVANCE_REMINDER_POLICY);
 
 export interface ObservanceReminderSettingsProps {

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { OBSERVANCE_REMINDER_POLICY, RAMADAN_COUNTDOWN_REMINDER_ID } from "@manarah/core";
 import { LanguageProvider } from "./i18n/index.js";
-import { ObservanceReminderSettings, PrayerReminderSettings } from "./ReminderSettings.js";
+import { FridayReminderSetting, ObservanceReminderSettings, PrayerReminderSettings } from "./ReminderSettings.js";
 
 describe("PrayerReminderSettings", () => {
   it("shows the saved choice for each prayer, and the defaults for the rest", () => {
@@ -38,6 +38,18 @@ describe("PrayerReminderSettings", () => {
     );
     expect(screen.getAllByRole("option", { name: "10 دقائق" })).toHaveLength(5);
     expect(screen.getAllByRole("option", { name: "15 دقيقة" })).toHaveLength(5);
+  });
+});
+
+describe("FridayReminderSetting", () => {
+  it("shows the saved choice and reports the change", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<FridayReminderSetting enabled onChange={onChange} />);
+    const toggle = screen.getByRole("checkbox", { name: /Friday reminder/ });
+    expect(toggle).toBeChecked();
+    await user.click(toggle);
+    expect(onChange).toHaveBeenCalledWith(false);
   });
 });
 

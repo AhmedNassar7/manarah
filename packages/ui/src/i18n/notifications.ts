@@ -57,6 +57,8 @@ export function formatNotification(notification: DueNotification, language: Lang
         title: t("notification.ramadanCountdownTitle", { count: notification.daysAway }),
         body: t("notification.ramadanCountdownBody"),
       };
+    case "friday":
+      return { title: t("notification.fridayTitle"), body: t("notification.fridayBody") };
     case "observance": {
       const isEid = notification.observance === "eid-al-fitr" || notification.observance === "eid-al-adha";
       return {

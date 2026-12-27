@@ -11,6 +11,7 @@ import { useInstall } from "../install.js";
 import { appShareUrl } from "../share-url.js";
 import {
   FeedbackForm,
+  FridayReminderSetting,
   Icon,
   InstallGuide,
   LanguageSwitcher,
@@ -164,6 +165,10 @@ export function SettingsPage({ settings, onSettingsChange, onPrayerSettingsChang
           <PrayerReminderSettings
             reminders={settings.prayerReminders}
             onChange={(prayerReminders) => onSettingsChange({ prayerReminders })}
+          />
+          <FridayReminderSetting
+            enabled={settings.fridayReminder}
+            onChange={(fridayReminder) => onSettingsChange({ fridayReminder })}
           />
         </Section>
 
