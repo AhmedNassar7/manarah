@@ -13,6 +13,7 @@ import {
 import { AZKAR_CATEGORIES } from "@manarah/data";
 import type { IndexedDbStore } from "@manarah/storage";
 import { formatNotification, snoozeLabel } from "@manarah/ui/notifications";
+import { playAdhan } from "./adhan-player.js";
 
 const CHECK_INTERVAL_MS = 60 * 1000;
 
@@ -64,10 +65,15 @@ function takeSnoozeFromUrl(): string | null {
   return key;
 }
 
-/** Checks and snoozes both read, change and write the same saved state, so they run one after another — never interleaved. */
+/**
+ * Checks and snoozes both read, change and write the same saved state, so they run one after another — never
+ * interleaved, in this tab or across several: two open tabs would otherwise both find a prayer due, and both
+ * play the adhan.
+ */
 let queue: Promise<void> = Promise.resolve();
 function enqueue(task: () => Promise<void>): void {
-  queue = queue.then(task).catch((error: unknown) => console.error("Notification check failed", error));
+  const locked = () => (navigator.locks ? navigator.locks.request("manarah-notifications", task) : task());
+  queue = queue.then(locked).catch((error: unknown) => console.error("Notification check failed", error));
 }
 
 /**
@@ -85,6 +91,7 @@ export function startNotificationLoop(store: IndexedDbStore): () => void {
       getNotificationState: () => store.get<NotificationState>(NOTIFICATION_STATE_KEY),
       setNotificationState: (state) => store.set(NOTIFICATION_STATE_KEY, state),
       notify: (notification, language) => void notify(notification, language),
+      playAdhan: (prayer) => void playAdhan(prayer),
       azkarCategories: AZKAR_CATEGORIES,
       getAzkarProgress: () => store.get<unknown>(AZKAR_PROGRESS_STORAGE_KEY),
     });

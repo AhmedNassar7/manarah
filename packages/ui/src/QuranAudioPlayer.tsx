@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type SyntheticEvent } from "react";
 import {
   ayahAudioUrl,
   reciterStyles,
@@ -153,6 +153,11 @@ export const QuranAudioPlayer = forwardRef<QuranAudioPlayerHandle, QuranAudioPla
     advance();
   }
 
+  /** Paused from outside — the adhan, a phone call, headphones unplugged. (A verse that simply ends also fires "pause", just before "ended".) */
+  function handlePaused(event: SyntheticEvent<HTMLAudioElement>) {
+    if (event.currentTarget.paused && !event.currentTarget.ended) setIsPlaying(false);
+  }
+
   function handlePlayPause() {
     if (currentAyah == null) {
       const first = verses[0];
@@ -189,7 +194,7 @@ export const QuranAudioPlayer = forwardRef<QuranAudioPlayerHandle, QuranAudioPla
 
   return (
     <div className="quran-audio-player">
-      <audio ref={audioRef} onEnded={handleEnded} />
+      <audio ref={audioRef} onEnded={handleEnded} onPause={handlePaused} />
 
       <div className="quran-audio-player-transport">
         <button type="button" onClick={handlePrevious} disabled={!hasPrevious} aria-label={t("quranAudioPlayer.previous")}>

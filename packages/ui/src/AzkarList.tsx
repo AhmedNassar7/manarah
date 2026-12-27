@@ -99,6 +99,8 @@ export function AzkarList({
       setAudioFailedId(itemId);
     };
     player.addEventListener("ended", () => setPlayingId((current) => (current === itemId ? null : current)));
+    // Also when something else pauses it, such as the adhan.
+    player.addEventListener("pause", () => setPlayingId((current) => (current === itemId ? null : current)));
     player.addEventListener("error", fail);
     setAudioFailedId(null);
     setPlayingId(itemId);

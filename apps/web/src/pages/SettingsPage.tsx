@@ -5,11 +5,13 @@ import {
   type PrayerTimesSettings,
   type UserSettings,
 } from "@manarah/core";
-import { CALCULATION_METHODS, RECITERS } from "@manarah/data";
+import { ADHAN_RECORDING, CALCULATION_METHODS, RECITERS } from "@manarah/data";
 import { exportStore, importStore, type Store } from "@manarah/storage";
+import { playAdhan } from "../adhan-player.js";
 import { useInstall } from "../install.js";
 import { appShareUrl } from "../share-url.js";
 import {
+  AdhanSetting,
   FeedbackForm,
   FinishAzkarSetting,
   FridayReminderSetting,
@@ -57,7 +59,7 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
 export function SettingsPage({ settings, onSettingsChange, onPrayerSettingsChange, locationSummary, store }: SettingsPageProps) {
   const install = useInstall();
   const volume = useVolume();
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const fileInput = useRef<HTMLInputElement>(null);
   const [backupMessage, setBackupMessage] = useState<string | null>(null);
   const permission = typeof Notification === "undefined" ? "unsupported" : Notification.permission;
@@ -166,6 +168,12 @@ export function SettingsPage({ settings, onSettingsChange, onPrayerSettingsChang
           <PrayerReminderSettings
             reminders={settings.prayerReminders}
             onChange={(prayerReminders) => onSettingsChange({ prayerReminders })}
+          />
+          <AdhanSetting
+            enabled={settings.adhanSound}
+            onChange={(adhanSound) => onSettingsChange({ adhanSound })}
+            reciter={language === "ar" ? ADHAN_RECORDING.nameAr : ADHAN_RECORDING.nameEn}
+            onListen={() => void playAdhan()}
           />
           <FridayReminderSetting
             enabled={settings.fridayReminder}

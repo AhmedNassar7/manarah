@@ -174,6 +174,28 @@ function isTimeToFinish(category: AzkarCategory, now: Date, times: DailyPrayerTi
   return category.trigger === "morning" ? now >= times.fajr && now < times.dhuhr : now >= times.asr && now < times.isha;
 }
 
+/**
+ * The prayers the adhan is played for. Not Fajr: its adhan has a line of its
+ * own ("prayer is better than sleep"), and the recording we have is the adhan
+ * of the other prayers.
+ */
+export const ADHAN_PRAYERS: readonly PrayerName[] = ["dhuhr", "asr", "maghrib", "isha"];
+
+/**
+ * How long after the prayer's time the adhan may still start. Far shorter than
+ * for a notification: an adhan twenty minutes late, because the app was only
+ * just opened, would announce the wrong thing. (Checks run once a minute, and
+ * a background tab's may run a little late.)
+ */
+export const ADHAN_MAX_LATE_MS = 3 * 60_000;
+
+/** Whether a notification due now should come with the adhan. A snoozed prayer reminder never does: it comes back too late for it. */
+export function shouldPlayAdhan(notification: DueNotification, times: DailyPrayerTimes, now: Date): boolean {
+  if (notification.type !== "prayer" || !ADHAN_PRAYERS.includes(notification.prayer)) return false;
+  const late = now.getTime() - times[notification.prayer].getTime();
+  return late >= 0 && late <= ADHAN_MAX_LATE_MS;
+}
+
 /** How long after a scheduled time a notification is still worth showing; later than this it's marked handled silently. */
 export const NOTIFICATION_STALE_AFTER_MS = 30 * 60_000;
 
@@ -519,6 +541,8 @@ export interface NotificationCheckDeps {
   setNotificationState: (state: NotificationState) => Promise<void>;
   /** Receives the user's UI language so the platform can render the text (see @manarah/ui's formatNotification). */
   notify: (notification: DueNotification, language: Language) => void;
+  /** Plays the adhan for a prayer that has just come in, where the platform can play sound. Only called when the user has it on. */
+  playAdhan?: (prayer: PrayerName) => void;
   /** All default azkar categories; per-category overrides come from settings.azkarSchedules. */
   azkarCategories: AzkarCategory[];
   /** Today's azkar tallies as saved, where the platform has the lists (the extension doesn't) — for the "finish your azkar" nudge. */
@@ -585,6 +609,9 @@ export async function runNotificationCheck(deps: NotificationCheckDeps): Promise
 
   for (const notification of due) {
     deps.notify(notification, settings.language);
+    if (settings.adhanSound && notification.type === "prayer" && shouldPlayAdhan(notification, times, now)) {
+      deps.playAdhan?.(notification.prayer);
+    }
   }
   await deps.setNotificationState(nextState);
 

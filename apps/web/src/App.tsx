@@ -54,6 +54,7 @@ import {
   type ZakatForm,
 } from "@manarah/core";
 import {
+  ADHAN_RECORDING,
   DEFAULT_TRANSLATION_EDITION_ID,
   findCities,
   getAllCities,
@@ -65,10 +66,11 @@ import {
   RADIO_STATIONS,
 } from "@manarah/data";
 import { IndexedDbStore } from "@manarah/storage";
-import { InstallBanner, InstallButton, LanguageProvider, LanguageSwitcher, RadioMiniPlayer, ShareButton, Toast, VolumeProvider, encouragementText, translate, useTranslation, type LocationSummaryProps } from "@manarah/ui";
+import { AdhanBar, InstallBanner, InstallButton, LanguageProvider, LanguageSwitcher, RadioMiniPlayer, ShareButton, Toast, VolumeProvider, encouragementText, translate, useTranslation, type LocationSummaryProps } from "@manarah/ui";
 import { Nav } from "./Nav.js";
 import { NotificationPrompt } from "./NotificationPrompt.js";
 import { startNotificationLoop } from "./notifications.js";
+import { playAdhan, prepareAdhan, stopAdhan, useAdhan } from "./adhan-player.js";
 import { useInstall } from "./install.js";
 import { useInstallNudge } from "./install-nudge.js";
 import { useRadioPlayer } from "./radio-player.js";
@@ -229,9 +231,13 @@ export function App() {
   }, [settings.theme]);
 
   useEffect(() => {
-    if (typeof Notification === "undefined") return;
+    // Runs even where notifications aren't available (an iPhone's browser tab): the adhan needs only the page.
     return startNotificationLoop(store);
   }, []);
+
+  useEffect(() => {
+    if (settings.adhanSound) prepareAdhan();
+  }, [settings.adhanSound]);
 
   function handleSchedulesChange(azkarSchedules: AzkarSchedule[]) {
     setSettings((prev) => {
@@ -651,6 +657,7 @@ function AppShell({ children }: { children: ReactNode }) {
   // Each section has its own colour (see "Joy layer" in styles.css); the router path says which one we're in.
   const section = useLocation().pathname.split("/")[1] || "home";
   // The invitation to install: not on the tasbih, where the thumb taps the lower half of the screen.
+  const adhan = useAdhan();
   const radio = useRadioPlayer();
   const radioStation = radio.stationId !== undefined ? RADIO_STATIONS.find((s) => s.id === radio.stationId) : undefined;
   // The small radio player shows wherever the radio is not the page itself — except the Quran page,
@@ -682,6 +689,15 @@ function AppShell({ children }: { children: ReactNode }) {
         <NotificationPrompt />
         {children}
       </div>
+      {adhan.status !== "idle" && (
+        <AdhanBar
+          prayer={adhan.prayer}
+          status={adhan.status}
+          reciter={language === "ar" ? ADHAN_RECORDING.nameAr : ADHAN_RECORDING.nameEn}
+          onPlay={() => void playAdhan(adhan.prayer)}
+          onStop={stopAdhan}
+        />
+      )}
       {miniPlayer && radioStation && (
         <RadioMiniPlayer
           station={radioStation}

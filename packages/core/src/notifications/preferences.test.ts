@@ -7,6 +7,7 @@ import type { DailyPrayerTimes } from "../prayer-times/index.js";
 import { RAMADAN_COUNTDOWN_REMINDER_ID, type PrayerReminders } from "../reminders/index.js";
 import { DEFAULT_SETTINGS } from "../settings/index.js";
 import {
+  ADHAN_PRAYERS,
   computeDueNotifications,
   initialNotificationState,
   notificationKey,
@@ -268,6 +269,61 @@ describe("finish-your-azkar nudge", () => {
     expect(await run({ azkarSchedules: [{ categoryId: "27", trigger: "morning", muted: true }] }, async () => saved)).toBe(0);
     expect(await run({}, async () => undefined)).toBe(0);
     expect(await run({})).toBe(0);
+  });
+});
+
+describe("adhan sound", () => {
+  const coordinates = { latitude: 30.1317, longitude: 31.3382 };
+  const times = computePrayerTimes(coordinates, at("12:00"), DEFAULT_SETTINGS.prayerTimesSettings);
+  /** Which prayers' adhan one check plays, `minutesLate` after a prayer's real time. */
+  async function played(
+    prayer: "fajr" | "dhuhr" | "asr" | "maghrib" | "isha",
+    minutesLate = 0,
+    settings: Partial<typeof DEFAULT_SETTINGS> = { adhanSound: true },
+    state?: NotificationState
+  ) {
+    const heard: string[] = [];
+    let saved = state;
+    const now = new Date(times[prayer].getTime() + minutesLate * 60_000);
+    await runNotificationCheck({
+      getSettings: async () => ({ ...DEFAULT_SETTINGS, coordinates, ...settings }),
+      getNotificationState: async () => saved,
+      setNotificationState: async (next) => {
+        saved = next;
+      },
+      notify: () => {},
+      playAdhan: (p) => heard.push(p),
+      azkarCategories: [],
+      now,
+    });
+    return { heard, state: saved!, now };
+  }
+
+  it("plays for the four prayers, once each, and never for Fajr", async () => {
+    for (const prayer of ADHAN_PRAYERS) {
+      const first = await played(prayer);
+      expect(first.heard).toEqual([prayer]);
+      expect((await played(prayer, 1, { adhanSound: true }, first.state)).heard).toEqual([]);
+    }
+    expect(ADHAN_PRAYERS).not.toContain("fajr");
+    expect((await played("fajr")).heard).toEqual([]);
+  });
+
+  it("is off by default, and off for a prayer whose on-time notification is off", async () => {
+    expect((await played("asr", 0, {})).heard).toEqual([]);
+    const reminders: PrayerReminders = { asr: { atTime: false, azkarAfter: true, minutesBefore: 0 } };
+    expect((await played("asr", 0, { adhanSound: true, prayerReminders: reminders })).heard).toEqual([]);
+  });
+
+  it("stays silent when the app is opened late, though the notification still comes", async () => {
+    expect((await played("asr", 3)).heard).toEqual(["asr"]);
+    expect((await played("asr", 4)).heard).toEqual([]);
+  });
+
+  it("doesn't play again when the prayer's reminder was snoozed", async () => {
+    const first = await played("asr");
+    const snoozed = snoozeNotification(first.state, "prayer:asr", first.now);
+    expect((await played("asr", SNOOZE_MINUTES, { adhanSound: true }, snoozed)).heard).toEqual([]);
   });
 });
 

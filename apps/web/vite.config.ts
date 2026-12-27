@@ -37,6 +37,17 @@ export default defineConfig({
         globPatterns: ["**/*.{js,css,html,svg,png,ico}"],
         runtimeCaching: [
           {
+            // The adhan recording, fetched once it is switched on (adhan-player.ts) so it
+            // also plays offline. Audio is asked for in ranges, which are cut from the cached file.
+            urlPattern: /\/adhan-audio\/[^/]+\.mp3$/,
+            handler: "CacheFirst",
+            options: {
+              cacheName: "adhan",
+              rangeRequests: true,
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+          {
             // Tafsir is fetched per verse from Quran.com at runtime (far too
             // large to precache). A tafsir text never changes once published,
             // so cache-first: anything read once is instant and works offline.

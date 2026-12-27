@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { OBSERVANCE_REMINDER_POLICY, RAMADAN_COUNTDOWN_REMINDER_ID } from "@manarah/core";
 import { LanguageProvider } from "./i18n/index.js";
-import { FinishAzkarSetting, FridayReminderSetting, ObservanceReminderSettings, PrayerReminderSettings } from "./ReminderSettings.js";
+import { AdhanSetting, FinishAzkarSetting, FridayReminderSetting, ObservanceReminderSettings, PrayerReminderSettings } from "./ReminderSettings.js";
 
 describe("PrayerReminderSettings", () => {
   it("shows the saved choice for each prayer, and the defaults for the rest", () => {
@@ -61,6 +61,20 @@ describe("FinishAzkarSetting", () => {
     const toggle = screen.getByRole("checkbox", { name: /Finish your azkar/ });
     expect(toggle).not.toBeChecked();
     await user.click(toggle);
+    expect(onChange).toHaveBeenCalledWith(true);
+  });
+});
+
+describe("AdhanSetting", () => {
+  it("switches on, and plays the recording to try it without switching anything", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const onListen = vi.fn();
+    render(<AdhanSetting enabled={false} onChange={onChange} reciter="Aaqib Azeez" onListen={onListen} />);
+    await user.click(screen.getByRole("button", { name: /Listen.*Aaqib Azeez/ }));
+    expect(onListen).toHaveBeenCalledOnce();
+    expect(onChange).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("checkbox", { name: /Adhan at prayer time/ }));
     expect(onChange).toHaveBeenCalledWith(true);
   });
 });
