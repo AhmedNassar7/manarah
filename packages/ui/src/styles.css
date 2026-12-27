@@ -4552,6 +4552,80 @@ button,
   box-shadow: none;
 }
 
+/* ---------- Reminders ---------- */
+
+.reminder-table {
+  width: 100%;
+  margin-top: 12px;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.reminder-table th,
+.reminder-table td {
+  padding: 7px 4px;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+  vertical-align: middle;
+}
+
+.reminder-table tr:last-child > * {
+  border-bottom: none;
+}
+
+.reminder-table thead th {
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.reminder-table tbody th {
+  font-weight: 600;
+}
+
+.reminder-table select {
+  width: 100%;
+  max-width: 180px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-page);
+  background: var(--surface-sunken);
+  color: var(--ink);
+  font-size: 0.85rem;
+}
+
+.reminder-observances {
+  min-width: 0;
+  margin: 6px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.reminder-observances legend {
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.popup-reminders > summary {
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.popup-reminders .reminder-table {
+  font-size: 0.8rem;
+}
+
+.popup-reminders .reminder-table select {
+  max-width: 96px;
+  padding-inline: 4px;
+  font-size: 0.75rem;
+}
+
 /* ---------- Rating and feedback ---------- */
 
 .feedback-form {

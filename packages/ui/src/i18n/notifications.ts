@@ -1,5 +1,5 @@
-import type { DueNotification, Language, PrayerName } from "@manarah/core";
-import { azkarCategoryName, translate } from "./translations.js";
+import { SNOOZE_MINUTES, type DueNotification, type Language, type PrayerName } from "@manarah/core";
+import { azkarCategoryName, formatMinutes, translate } from "./translations.js";
 
 export interface NotificationText {
   title: string;
@@ -9,6 +9,11 @@ export interface NotificationText {
 /** "fajr" → the dictionary's "prayer.name.Fajr" key, shared with the prayer-times UI. */
 function prayerName(prayer: PrayerName, language: Language): string {
   return translate(language, `prayer.name.${prayer[0].toUpperCase()}${prayer.slice(1)}`);
+}
+
+/** The notification's snooze button, e.g. "Snooze 10 minutes". */
+export function snoozeLabel(language: Language): string {
+  return translate(language, "notification.snooze", { minutes: formatMinutes(language, SNOOZE_MINUTES) });
 }
 
 /**
@@ -27,6 +32,14 @@ export function formatNotification(notification: DueNotification, language: Lang
       const prayer = prayerName(notification.prayer, language);
       return { title: t("notification.prayerTitle", { prayer }), body: t("notification.prayerBody", { prayer }) };
     }
+    case "prayer-soon":
+      return {
+        title: t("notification.prayerSoonTitle", {
+          prayer: prayerName(notification.prayer, language),
+          minutes: formatMinutes(language, notification.minutes),
+        }),
+        body: t("notification.prayerSoonBody"),
+      };
     case "post-salah-azkar":
       return {
         title: t("notification.postSalahTitle", { prayer: prayerName(notification.prayer, language) }),

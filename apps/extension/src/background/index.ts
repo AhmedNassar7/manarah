@@ -1,7 +1,9 @@
 import {
   computeBadgeState,
   computePrayerTimes,
+  notificationKey,
   runNotificationCheck,
+  snoozeNotification,
   withDefaultSettings,
   NOTIFICATION_STATE_KEY,
   SETTINGS_STORAGE_KEY,
@@ -10,7 +12,7 @@ import {
 } from "@manarah/core";
 import { AZKAR_CATEGORIES } from "@manarah/data";
 import { ChromeSyncStore } from "@manarah/storage";
-import { formatNotification } from "@manarah/ui/notifications";
+import { formatNotification, snoozeLabel } from "@manarah/ui/notifications";
 
 const PRAYER_CHECK_ALARM = "prayer-check";
 
@@ -34,8 +36,30 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   }
 });
 
+/** Separates the snooze key from the timestamp that keeps notification ids unique. */
+const ID_SEPARATOR = "|";
+
+chrome.notifications.onButtonClicked.addListener((notificationId) => {
+  // "Snooze" is the only button there is.
+  const [key] = notificationId.split(ID_SEPARATOR);
+  void chrome.notifications.clear(notificationId);
+  void enqueue(() => snooze(key));
+});
+
+/** Checks and snoozes both read, change and write the same saved state, so they run one after another — never interleaved. */
+let queue: Promise<void> = Promise.resolve();
+function enqueue(task: () => Promise<void>): Promise<void> {
+  queue = queue.then(task).catch((error: unknown) => console.error("Notification check failed", error));
+  return queue;
+}
+
 async function tick(): Promise<void> {
-  await Promise.all([updateBadge(), checkNotifications()]);
+  await Promise.all([updateBadge(), enqueue(checkNotifications)]);
+}
+
+async function snooze(key: string): Promise<void> {
+  const state = await store.get<NotificationState>(NOTIFICATION_STATE_KEY);
+  await store.set(NOTIFICATION_STATE_KEY, snoozeNotification(state, key, new Date()));
 }
 
 async function updateBadge(): Promise<void> {
@@ -58,11 +82,13 @@ async function checkNotifications(): Promise<void> {
     setNotificationState: (state) => store.set(NOTIFICATION_STATE_KEY, state),
     notify: (notification, language) => {
       const { title, body } = formatNotification(notification, language);
-      chrome.notifications.create(`${notification.type}-${Date.now()}`, {
+      const key = notificationKey(notification, new Date());
+      chrome.notifications.create(`${key ?? notification.type}${ID_SEPARATOR}${Date.now()}`, {
         type: "basic",
         iconUrl: chrome.runtime.getURL("icons/icon-128.png"),
         title,
         message: body,
+        ...(key ? { buttons: [{ title: snoozeLabel(language) }] } : {}),
       });
     },
     azkarCategories: AZKAR_CATEGORIES,

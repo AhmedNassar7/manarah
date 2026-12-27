@@ -42,6 +42,9 @@ const EN: Dictionary = {
   "prayer.next": "Next prayer",
   "notification.prayerTitle": "{prayer} prayer time",
   "notification.prayerBody": "It's time for {prayer}.",
+  "notification.prayerSoonTitle": "{prayer} in {minutes}",
+  "notification.prayerSoonBody": "Time to get ready for the prayer.",
+  "notification.snooze": "Snooze {minutes}",
   "notification.postSalahTitle": "Azkar after {prayer}",
   "notification.slot.fajr": "Morning azkar",
   "notification.slot.asr": "Evening azkar",
@@ -302,6 +305,18 @@ const EN: Dictionary = {
   "settings.quran": "Quran and recitation",
   "settings.calendar": "Calendar and reminders",
   "settings.notifications": "Notifications",
+  "reminders.title": "Reminders",
+  "reminders.prayer": "Prayer",
+  "reminders.atTime": "On time",
+  "reminders.azkarAfter": "Azkar after",
+  "reminders.before": "Early reminder",
+  "reminders.atTimeLabel": "Notify me when {prayer} comes in",
+  "reminders.azkarAfterLabel": "Notify me with the azkar after {prayer}",
+  "reminders.beforeLabel": "Early reminder for {prayer}",
+  "reminders.beforeOff": "Off",
+  "reminders.beforeOption": "{count} min",
+  "reminders.observances": "Which days",
+  "reminders.ramadanCountdown": "Ramadan is coming — a month and a week before",
   "settings.notificationsOn": "Notifications are on.",
   "settings.notificationsBlocked": "Notifications are blocked. Turn them on in your browser's site settings.",
   "settings.notificationsUnsupported": "This browser doesn't support notifications.",
@@ -699,6 +714,9 @@ const AR: Dictionary = {
   "prayer.next": "الصلاة القادمة",
   "notification.prayerTitle": "حان وقت صلاة {prayer}",
   "notification.prayerBody": "حان الآن وقت صلاة {prayer}.",
+  "notification.prayerSoonTitle": "صلاة {prayer} بعد {minutes}",
+  "notification.prayerSoonBody": "حان وقت الاستعداد للصلاة.",
+  "notification.snooze": "ذكّرني بعد {minutes}",
   "notification.postSalahTitle": "أذكار بعد صلاة {prayer}",
   "notification.slot.fajr": "أذكار الصباح",
   "notification.slot.asr": "أذكار المساء",
@@ -959,6 +977,18 @@ const AR: Dictionary = {
   "settings.quran": "القرآن والتلاوة",
   "settings.calendar": "التقويم والتذكيرات",
   "settings.notifications": "الإشعارات",
+  "reminders.title": "التذكيرات",
+  "reminders.prayer": "الصلاة",
+  "reminders.atTime": "عند الوقت",
+  "reminders.azkarAfter": "الأذكار بعدها",
+  "reminders.before": "تذكير مبكر",
+  "reminders.atTimeLabel": "أشعرني عند دخول وقت {prayer}",
+  "reminders.azkarAfterLabel": "أشعرني بأذكار ما بعد صلاة {prayer}",
+  "reminders.beforeLabel": "تذكير مبكر قبل {prayer}",
+  "reminders.beforeOff": "بدون",
+  "reminders.beforeOption": "{minutes}",
+  "reminders.observances": "أي الأيام",
+  "reminders.ramadanCountdown": "اقتراب رمضان — قبل شهر وقبل أسبوع",
   "settings.notificationsOn": "الإشعارات مفعّلة.",
   "settings.notificationsBlocked": "الإشعارات محظورة. فعّلها من إعدادات الموقع في المتصفح.",
   "settings.notificationsUnsupported": "هذا المتصفح لا يدعم الإشعارات.",
@@ -1360,6 +1390,17 @@ export function arabicVerseCount(count: number): string {
 
 function englishVerseCount(count: number): string {
   return `${count} ${count === 1 ? "verse" : "verses"}`;
+}
+
+/**
+ * "10 minutes" with the right agreement. The Arabic is the form that follows
+ * "after" or "before" (بعد / قبل), which is the only way the app uses it.
+ */
+export function formatMinutes(language: Language, count: number): string {
+  if (language !== "ar") return `${count} ${count === 1 ? "minute" : "minutes"}`;
+  if (count === 1) return "دقيقة واحدة";
+  if (count === 2) return "دقيقتين";
+  return count <= 10 ? `${count} دقائق` : `${count} دقيقة`;
 }
 
 /** An azkar category's title in `language` — Hisn al-Muslim's own Arabic title when there is one, else the English name. */

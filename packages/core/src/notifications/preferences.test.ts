@@ -1,0 +1,230 @@
+import { describe, expect, it } from "vitest";
+import type { AzkarCategory } from "../azkar-engine/index.js";
+import { hijriToGregorian } from "../hijri/index.js";
+import type { DailyPrayerTimes } from "../prayer-times/index.js";
+import { RAMADAN_COUNTDOWN_REMINDER_ID, type PrayerReminders } from "../reminders/index.js";
+import { DEFAULT_SETTINGS } from "../settings/index.js";
+import {
+  computeDueNotifications,
+  initialNotificationState,
+  notificationKey,
+  runNotificationCheck,
+  SNOOZE_MINUTES,
+  snoozeNotification,
+  type DueNotification,
+  type NotificationState,
+  type ScheduledAzkar,
+} from "./index.js";
+
+const DAY = "2026-09-15";
+const at = (time: string, day = DAY) => new Date(`${day}T${time}:00`);
+const timesOn = (day: string): DailyPrayerTimes => ({
+  fajr: at("05:00", day),
+  sunrise: at("06:20", day),
+  dhuhr: at("12:00", day),
+  asr: at("15:30", day),
+  maghrib: at("18:00", day),
+  isha: at("19:30", day),
+});
+const category = (id: string): AzkarCategory => ({ id, name: `Category ${id}`, trigger: "situational", items: [] });
+const noAzkar: ScheduledAzkar = { byTrigger: {}, customTime: [] };
+const azkar: ScheduledAzkar = {
+  byTrigger: { "post-salah": [category("25")], "before-sleep": [category("28")] },
+  customTime: [{ category: category("96"), time: "14:30" }],
+};
+
+function check(
+  now: Date,
+  options: { reminders?: PrayerReminders; state?: NotificationState; azkar?: ScheduledAzkar; day?: string; muted?: string[] } = {}
+) {
+  const day = options.day ?? DAY;
+  return computeDueNotifications(
+    now,
+    timesOn(day),
+    options.azkar ?? noAzkar,
+    options.state ?? initialNotificationState(day),
+    options.muted ? { adjustment: 0, muted: options.muted } : undefined,
+    options.reminders
+  );
+}
+
+describe("per-prayer on/off", () => {
+  it("silences only the chosen prayer, and only the chosen part of it", () => {
+    const reminders: PrayerReminders = { fajr: { atTime: false, azkarAfter: true, minutesBefore: 0 } };
+    expect(check(at("05:00"), { reminders, azkar }).due.map((d) => d.type)).toEqual(["post-salah-azkar"]);
+    expect(check(at("12:00"), { reminders, azkar }).due.map((d) => d.type)).toEqual(["prayer", "post-salah-azkar"]);
+
+    const noAzkarAfter: PrayerReminders = { fajr: { atTime: true, azkarAfter: false, minutesBefore: 0 } };
+    expect(check(at("05:00"), { reminders: noAzkarAfter, azkar }).due.map((d) => d.type)).toEqual(["prayer"]);
+  });
+
+  it("doesn't bring up a passed prayer when it is switched back on", () => {
+    const off = check(at("05:00"), { reminders: { fajr: { atTime: false, azkarAfter: false, minutesBefore: 0 } }, azkar });
+    expect(off.due).toEqual([]);
+    expect(check(at("05:05"), { state: off.nextState, azkar }).due).toEqual([]);
+  });
+});
+
+describe("early reminder", () => {
+  const reminders: PrayerReminders = { dhuhr: { atTime: true, azkarAfter: true, minutesBefore: 15 } };
+
+  it("fires once at the chosen lead time, then the prayer itself still fires", () => {
+    expect(check(at("11:44"), { reminders }).due).toEqual([]);
+    const early = check(at("11:45"), { reminders });
+    expect(early.due).toEqual([{ type: "prayer-soon", prayer: "dhuhr", minutes: 15 }]);
+    expect(check(at("11:46"), { reminders, state: early.nextState }).due).toEqual([]);
+    expect(check(at("12:00"), { reminders, state: early.nextState }).due).toEqual([{ type: "prayer", prayer: "dhuhr" }]);
+  });
+
+  it("says how long is really left when the check runs late", () => {
+    expect(check(at("11:56"), { reminders }).due).toEqual([{ type: "prayer-soon", prayer: "dhuhr", minutes: 4 }]);
+    const secondsLeft = new Date(at("12:00").getTime() - 20_000);
+    expect(check(secondsLeft, { reminders }).due).toEqual([{ type: "prayer-soon", prayer: "dhuhr", minutes: 1 }]);
+  });
+
+  it("never comes after the prayer's time", () => {
+    expect(check(at("12:00"), { reminders }).due.map((d) => d.type)).toEqual(["prayer"]);
+  });
+
+  it("works on its own with the on-time notification off", () => {
+    const only: PrayerReminders = { dhuhr: { atTime: false, azkarAfter: false, minutesBefore: 5 } };
+    const early = check(at("11:55"), { reminders: only });
+    expect(early.due).toHaveLength(1);
+    expect(check(at("12:00"), { reminders: only, state: early.nextState }).due).toEqual([]);
+  });
+});
+
+describe("per-observance on/off", () => {
+  const dayBefore = (hijri: { year: number; month: number; day: number }, days: number) =>
+    new Date(hijriToGregorian(hijri).getTime() - days * 86_400_000).toISOString().slice(0, 10);
+
+  it("silences the muted observance and no other", () => {
+    const eve = dayBefore({ year: 1448, month: 1, day: 10 }, 1);
+    const types = (muted: string[]) =>
+      check(at("18:01", eve), { day: eve, muted }).due.filter((d) => d.type === "observance").length;
+    expect(types(["ashura"])).toBe(0);
+    expect(types(["tasua"])).toBe(1);
+  });
+
+  it("silences the Ramadan countdown separately from the first day of Ramadan", () => {
+    const month = dayBefore({ year: 1448, month: 9, day: 1 }, 30);
+    const count = (muted: string[]) =>
+      check(at("05:01", month), { day: month, muted }).due.filter((d) => d.type === "ramadan-countdown").length;
+    expect(count([RAMADAN_COUNTDOWN_REMINDER_ID])).toBe(0);
+    expect(count(["ramadan-start"])).toBe(1);
+  });
+});
+
+describe("snooze", () => {
+  /** State in which everything up to `now` was already handled, so only a snooze can be due. */
+  const handled = (now: Date, day = DAY) => check(now, { azkar, day }).nextState;
+  const later = (date: Date, minutes = SNOOZE_MINUTES) => new Date(date.getTime() + minutes * 60_000);
+
+  function snoozeAndCheck(notification: DueNotification, pressed: Date, options: { shown?: Date; schedule?: ScheduledAzkar } = {}) {
+    const key = notificationKey(notification, options.shown ?? pressed)!;
+    const state = snoozeNotification(handled(pressed), key, pressed);
+    return check(later(pressed), { azkar: options.schedule ?? azkar, state }).due;
+  }
+
+  it("shows the same notification again after the snooze, once", () => {
+    const pressed = at("12:02");
+    const state = snoozeNotification(handled(pressed), notificationKey({ type: "prayer", prayer: "dhuhr" }, pressed)!, pressed);
+    expect(check(later(pressed, SNOOZE_MINUTES - 1), { azkar, state }).due).toEqual([]);
+    const again = check(later(pressed), { azkar, state });
+    expect(again.due).toEqual([{ type: "prayer", prayer: "dhuhr" }]);
+    expect(check(later(pressed, SNOOZE_MINUTES + 1), { azkar, state: again.nextState }).due).toEqual([]);
+  });
+
+  it("brings back azkar with their categories, looked up afresh", () => {
+    expect(snoozeAndCheck({ type: "post-salah-azkar", prayer: "asr", categories: [] }, at("15:35"))).toEqual([
+      { type: "post-salah-azkar", prayer: "asr", categories: azkar.byTrigger["post-salah"] },
+    ]);
+    expect(snoozeAndCheck({ type: "azkar-reminder", slot: "night", categories: [] }, at("20:35"))).toEqual([
+      { type: "azkar-reminder", slot: "night", categories: azkar.byTrigger["before-sleep"] },
+    ]);
+    const custom: DueNotification = { type: "custom-azkar", category: category("96"), time: "14:30" };
+    expect(snoozeAndCheck(custom, at("14:31"))).toEqual([custom]);
+  });
+
+  it("stays quiet about azkar muted since", () => {
+    expect(snoozeAndCheck({ type: "azkar-reminder", slot: "night", categories: [] }, at("20:35"), { schedule: noAzkar })).toEqual([]);
+  });
+
+  it("doesn't announce a prayer whose time has gone", () => {
+    expect(snoozeAndCheck({ type: "prayer", prayer: "dhuhr" }, at("16:30"))).toEqual([]);
+    expect(snoozeAndCheck({ type: "prayer", prayer: "fajr" }, at("06:15"))).toEqual([]);
+  });
+
+  it("survives midnight, when the rest of the day's state is reset", () => {
+    const pressed = at("23:55");
+    const nextDay = "2026-09-16";
+    let state = snoozeNotification(handled(pressed), "slot:night", pressed);
+    state = snoozeNotification(state, "prayer:isha", pressed);
+    const { due, nextState } = check(at("00:05", nextDay), { azkar, state, day: nextDay });
+    expect(due.map((d) => d.type)).toEqual(["azkar-reminder", "prayer"]);
+    expect(nextState).toEqual(initialNotificationState(nextDay));
+  });
+
+  it("repeats 'tomorrow' and 'in 30 days' only on the day they were said", () => {
+    const eve: DueNotification = { type: "observance", observance: "ashura", when: "tomorrow" };
+    const countdown: DueNotification = { type: "ramadan-countdown", daysAway: 30 };
+    expect(snoozeAndCheck(eve, at("18:10"))).toEqual([eve]);
+    expect(snoozeAndCheck(countdown, at("05:10"))).toEqual([countdown]);
+    // Left in the tray since yesterday, snoozed today.
+    expect(snoozeAndCheck(eve, at("09:00"), { shown: at("18:00", "2026-09-14") })).toEqual([]);
+    expect(snoozeAndCheck(countdown, at("09:00"), { shown: at("05:00", "2026-09-14") })).toEqual([]);
+  });
+
+  it("moves rather than doubles when snoozed twice, and leaves the given state alone", () => {
+    const first = snoozeNotification(undefined, "prayer:dhuhr", at("12:01"));
+    const second = snoozeNotification(first, "prayer:dhuhr", at("12:05"));
+    expect(first.snoozed).toHaveLength(1);
+    expect(second.snoozed).toEqual([{ key: "prayer:dhuhr", at: at("12:15").getTime() }]);
+    expect(first.snoozed[0].at).toBe(at("12:11").getTime());
+  });
+
+  it("drops a snooze missed by more than half an hour", () => {
+    const state = snoozeNotification(handled(at("12:02")), "prayer:dhuhr", at("12:02"));
+    const { due, nextState } = check(at("13:00"), { azkar, state });
+    expect(due).toEqual([]);
+    expect(nextState.snoozed).toEqual([]);
+  });
+
+  it("ignores a key it doesn't know — it can arrive in the page's address", () => {
+    for (const key of ["", "nonsense", "prayer:", "slot:noon", "custom:none", `observance:${DAY}:tomorrow:toString`, `countdown:${DAY}:x`]) {
+      const state = snoozeNotification(handled(at("12:02")), key, at("12:02"));
+      expect(check(at("12:12"), { azkar, state }).due, key).toEqual([]);
+    }
+  });
+
+  it("isn't offered on an early reminder", () => {
+    expect(notificationKey({ type: "prayer-soon", prayer: "asr", minutes: 10 }, at("15:20"))).toBeUndefined();
+  });
+});
+
+describe("runNotificationCheck", () => {
+  it("applies the saved per-prayer settings", async () => {
+    // Every minute of one day in Cairo: with only an early Dhuhr reminder on, that is all that's shown.
+    const off = { atTime: false, azkarAfter: false, minutesBefore: 0 };
+    let state: NotificationState | undefined;
+    const shown: DueNotification[] = [];
+    for (let minute = 0; minute < 24 * 60; minute++) {
+      await runNotificationCheck({
+        getSettings: async () => ({
+          ...DEFAULT_SETTINGS,
+          coordinates: { latitude: 30.1317, longitude: 31.3382 },
+          observanceReminders: false,
+          prayerReminders: { fajr: off, dhuhr: { ...off, minutesBefore: 10 }, asr: off, maghrib: off, isha: off },
+        }),
+        getNotificationState: async () => state,
+        setNotificationState: async (next) => {
+          state = next;
+        },
+        notify: (n) => shown.push(n),
+        azkarCategories: [],
+        now: new Date(at("00:00").getTime() + minute * 60_000),
+      });
+    }
+    expect(shown).toEqual([{ type: "prayer-soon", prayer: "dhuhr", minutes: 10 }]);
+  });
+});

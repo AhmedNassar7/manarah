@@ -15,6 +15,7 @@ export * from "./VerseActions.js";
 export * from "./QuranBookmarks.js";
 export * from "./QuranSearch.js";
 export * from "./ReadingSettings.js";
+export * from "./ReminderSettings.js";
 export * from "./HadithBrowser.js";
 export * from "./HijriCalendar.js";
 export * from "./OnThisDay.js";

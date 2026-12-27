@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AzkarCategory } from "@manarah/core";
-import { formatNotification } from "./notifications.js";
+import { formatNotification, snoozeLabel } from "./notifications.js";
+import { formatMinutes } from "./translations.js";
 
 const morningEvening: AzkarCategory = {
   id: "27",
@@ -104,3 +105,29 @@ describe("formatNotification — Ramadan countdown", () => {
   });
 });
 
+describe("formatNotification — early reminders and snooze", () => {
+  it("says how long is left before the prayer", () => {
+    expect(formatNotification({ type: "prayer-soon", prayer: "dhuhr", minutes: 10 }, "en")).toEqual({
+      title: "Dhuhr in 10 minutes",
+      body: "Time to get ready for the prayer.",
+    });
+    expect(formatNotification({ type: "prayer-soon", prayer: "dhuhr", minutes: 10 }, "ar").title).toBe("صلاة الظهر بعد 10 دقائق");
+  });
+
+  it("agrees the word for minutes with its number", () => {
+    expect([1, 2, 3, 10, 11, 30].map((n) => formatMinutes("ar", n))).toEqual([
+      "دقيقة واحدة",
+      "دقيقتين",
+      "3 دقائق",
+      "10 دقائق",
+      "11 دقيقة",
+      "30 دقيقة",
+    ]);
+    expect([1, 2].map((n) => formatMinutes("en", n))).toEqual(["1 minute", "2 minutes"]);
+  });
+
+  it("labels the snooze button in both languages", () => {
+    expect(snoozeLabel("en")).toBe("Snooze 10 minutes");
+    expect(snoozeLabel("ar")).toBe("ذكّرني بعد 10 دقائق");
+  });
+});

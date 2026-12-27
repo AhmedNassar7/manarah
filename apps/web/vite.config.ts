@@ -30,6 +30,8 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // The notification "Snooze" button and click-to-open (public/notification-sw.js).
+        importScripts: ["notification-sw.js"],
         // App shell + bundled assets are precached; Quran text/audio caching
         // strategies are added once the quran-data fetch layer exists.
         globPatterns: ["**/*.{js,css,html,svg,png,ico}"],

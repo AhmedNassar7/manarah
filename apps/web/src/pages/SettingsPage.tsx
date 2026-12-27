@@ -15,6 +15,8 @@ import {
   InstallGuide,
   LanguageSwitcher,
   LocationSummary,
+  ObservanceReminderSettings,
+  PrayerReminderSettings,
   PrayerSettingsEditor,
   ReadingSettings,
   SharePanel,
@@ -142,6 +144,12 @@ export function SettingsPage({ settings, onSettingsChange, onPrayerSettingsChang
             </div>
             <input type="checkbox" checked={settings.observanceReminders} onChange={(event) => onSettingsChange({ observanceReminders: event.target.checked })} />
           </label>
+          {settings.observanceReminders && (
+            <ObservanceReminderSettings
+              muted={settings.mutedObservances}
+              onChange={(mutedObservances) => onSettingsChange({ mutedObservances })}
+            />
+          )}
         </Section>
 
         <Section title={t("settings.notifications")}>
@@ -153,6 +161,10 @@ export function SettingsPage({ settings, onSettingsChange, onPrayerSettingsChang
               <Icon name="bell" size={16} /> {t("notifications.enableButton")}
             </button>
           )}
+          <PrayerReminderSettings
+            reminders={settings.prayerReminders}
+            onChange={(prayerReminders) => onSettingsChange({ prayerReminders })}
+          />
         </Section>
 
         <Section title={t("settings.backup")} hint={t("settings.backupHelp")}>

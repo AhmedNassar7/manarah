@@ -18,7 +18,9 @@ import {
   CitySearch,
   LanguageProvider,
   LanguageSwitcher,
+  ObservanceReminderSettings,
   PrayerCountdown,
+  PrayerReminderSettings,
   QiblaCompass,
   useTranslation,
 } from "@manarah/ui";
@@ -44,6 +46,7 @@ export function Popup() {
   const [coordinates, setCoordinates] = useState<Coordinates | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [language, setLanguage] = useState<Language>(DEFAULT_SETTINGS.language);
+  const [reminders, setReminders] = useState<ReminderChoices>(DEFAULT_SETTINGS);
 
   useEffect(() => {
     let cancelled = false;
@@ -51,6 +54,7 @@ export function Popup() {
     async function load() {
       const settings = withDefaultSettings(await store.get<UserSettings>(SETTINGS_STORAGE_KEY));
       setLanguage(settings.language);
+      setReminders(settings);
 
       if (settings.coordinates) {
         setCoordinates(settings.coordinates);
@@ -62,7 +66,9 @@ export function Popup() {
         async (position) => {
           if (cancelled) return;
           const nextCoordinates = { latitude: position.coords.latitude, longitude: position.coords.longitude };
-          const nextSettings: UserSettings = { ...settings, coordinates: nextCoordinates };
+          // Read again: a GPS fix can take a while, and the user may have changed a setting meanwhile.
+          const latest = withDefaultSettings(await store.get<UserSettings>(SETTINGS_STORAGE_KEY));
+          const nextSettings: UserSettings = { ...latest, coordinates: nextCoordinates };
           await store.set(SETTINGS_STORAGE_KEY, nextSettings);
           setCoordinates(nextCoordinates);
           setTimes(computePrayerTimes(nextCoordinates, new Date(), nextSettings.prayerTimesSettings));
@@ -97,6 +103,12 @@ export function Popup() {
     await store.set(SETTINGS_STORAGE_KEY, { ...settings, language: nextLanguage });
   }
 
+  async function handleRemindersChange(patch: Partial<ReminderChoices>) {
+    setReminders((prev) => ({ ...prev, ...patch }));
+    const settings = withDefaultSettings(await store.get<UserSettings>(SETTINGS_STORAGE_KEY));
+    await store.set(SETTINGS_STORAGE_KEY, { ...settings, ...patch });
+  }
+
   return (
     <LanguageProvider language={language} onLanguageChange={handleLanguageChange}>
       <PopupBody
@@ -105,10 +117,15 @@ export function Popup() {
         coordinates={coordinates}
         error={error}
         onCitySelect={handleCitySelect}
+        reminders={reminders}
+        onRemindersChange={(patch) => void handleRemindersChange(patch)}
       />
     </LanguageProvider>
   );
 }
+
+/** The reminder settings, which the extension keeps separately from the web app's. */
+type ReminderChoices = Pick<UserSettings, "prayerReminders" | "observanceReminders" | "mutedObservances">;
 
 interface PopupBodyProps {
   times: DailyPrayerTimes | null;
@@ -116,9 +133,19 @@ interface PopupBodyProps {
   coordinates: Coordinates | null;
   error: string | null;
   onCitySelect: (city: City) => void;
+  reminders: ReminderChoices;
+  onRemindersChange: (patch: Partial<ReminderChoices>) => void;
 }
 
-function PopupBody({ times, tomorrowsFajr, coordinates, error, onCitySelect }: PopupBodyProps) {
+function PopupBody({
+  times,
+  tomorrowsFajr,
+  coordinates,
+  error,
+  onCitySelect,
+  reminders,
+  onRemindersChange,
+}: PopupBodyProps) {
   const { t, language } = useTranslation();
 
   return (
@@ -138,6 +165,27 @@ function PopupBody({ times, tomorrowsFajr, coordinates, error, onCitySelect }: P
         // No orientation sensor in a browser extension popup — static, north-up compass.
         <QiblaCompass bearing={qiblaBearing(coordinates)} distanceKm={qiblaDistanceKm(coordinates)} />
       )}
+      <details className="popup-reminders">
+        <summary>{t("reminders.title")}</summary>
+        <PrayerReminderSettings
+          reminders={reminders.prayerReminders}
+          onChange={(prayerReminders) => onRemindersChange({ prayerReminders })}
+        />
+        <label className="settings-row">
+          <span>{t("hijri.reminders")}</span>
+          <input
+            type="checkbox"
+            checked={reminders.observanceReminders}
+            onChange={(event) => onRemindersChange({ observanceReminders: event.target.checked })}
+          />
+        </label>
+        {reminders.observanceReminders && (
+          <ObservanceReminderSettings
+            muted={reminders.mutedObservances}
+            onChange={(mutedObservances) => onRemindersChange({ mutedObservances })}
+          />
+        )}
+      </details>
       <a className="popup-continue-reading" href={`${MANARAH_WEB_URL}#/quran`} target="_blank" rel="noreferrer">
         <span className="popup-continue-reading-title">{t("popup.continueReading")}</span>
         <span className="popup-continue-reading-hint">{t("popup.continueReadingHint")}</span>

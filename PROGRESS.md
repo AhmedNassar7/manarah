@@ -1,6 +1,6 @@
 # Manarah (منارة) — Master Plan & Progress
 
-**Status as of 2026-11-04.** Single source of truth for this project: the full plan (architecture, data sourcing, phased roadmap, testing strategy) *and* what's actually done vs. in progress vs. not started. Lives in the codebase — not in any AI tool's local plan storage — so any contributor, human or LLM, can read it directly. Update this file whenever a plan item's status changes or a decision changes; don't let it drift from reality.
+**Status as of 2026-12-27.** Single source of truth for this project: the full plan (architecture, data sourcing, phased roadmap, testing strategy) *and* what's actually done vs. in progress vs. not started. Lives in the codebase — not in any AI tool's local plan storage — so any contributor, human or LLM, can read it directly. Update this file whenever a plan item's status changes or a decision changes; don't let it drift from reality.
 
 Status markers used throughout: ✅ done &nbsp;·&nbsp; 🚧 in progress &nbsp;·&nbsp; ⬜ not started
 
@@ -81,15 +81,16 @@ pnpm workspace monorepo, no Turborepo:
 
 | Notification | When |
 |---|---|
-| Prayer time | At each of the 5 prayers |
-| Azkar after prayer | At each prayer, if any category is on the post-salah trigger |
+| Prayer time | At each of the 5 prayers (each can be switched off) |
+| Early prayer reminder | 5, 10, 15, 20 or 30 minutes before a prayer, chosen per prayer; off by default. States the minutes really left, and never comes after the prayer's time |
+| Azkar after prayer | At each prayer, if any category is on the post-salah trigger (can be switched off per prayer) |
 | Morning azkar (waking + morning + morning-evening categories, one combined notification) | Fajr |
 | Evening azkar (evening + morning-evening categories) | Asr — the start of the evening-azkar window |
 | Azkar before sleep | 1 hour after Isha, clamped to 23:59 (no bedtime is known; remap a category to a custom time for an exact one) |
 | Custom-time azkar | The time set per category in azkar settings |
 | Islamic observances | The evening before, at Maghrib (when the Islamic day begins); and again at Fajr on the day for the new year, start of Ramadan and the two Eids — see "Hijri calendar" |
 
-Each fires at most once a day, and anything whose time passed more than 30 minutes ago is marked handled silently rather than delivered — so opening the web app in the evening doesn't dump the whole day's reminders at once. Core's `computeDueNotifications` returns structured, language-neutral `DueNotification`s; `formatNotification` (`@manarah/ui/notifications`, React-free so the extension service worker can import it) renders them in the user's language, with Hisn al-Muslim's Arabic category titles in Arabic. New `"morning-evening"` azkar trigger is category 27's default. Still open (Azkar engine v2, Phase 2): per-prayer on/off, "N minutes before" reminders, snooze.
+Each fires at most once a day, and anything whose time passed more than 30 minutes ago is marked handled silently rather than delivered — so opening the web app in the evening doesn't dump the whole day's reminders at once. Core's `computeDueNotifications` returns structured, language-neutral `DueNotification`s; `formatNotification` (`@manarah/ui/notifications`, React-free so the extension service worker can import it) renders them in the user's language, with Hisn al-Muslim's Arabic category titles in Arabic. New `"morning-evening"` azkar trigger is category 27's default. Per-prayer and per-observance choices, early reminders and snooze: see "Reminder controls" below.
 
 Orchestration logic that glues a pure decision function to a platform API is refactored so the platform-specific calls are injected as parameters — `runNotificationCheck` / `computeBadgeState` in `packages/core` are the pattern: no direct `chrome.*` or `new Date()` calls inside the decision logic itself, so it's unit-testable with fakes even though the real `chrome.alarms`/`chrome.notifications` firing isn't.
 
@@ -113,7 +114,7 @@ Orchestration logic that glues a pure decision function to a platform API is ref
 - [x] Bundle size: verse text and city list lazy `import()`-loaded per-surah/on-search, keeping PWA precache under Workbox's default 2MB-per-file limit (verified by direct bundle inspection)
 - [x] CI: `ci.yml` (typecheck + test + both builds on every push/PR), `deploy-web.yml` (tests gate the Pages deploy)
 
-**Test count**: 1,240 tests passing across all 4 packages (`core` 435, `storage` 17, `data` 170, `ui` 618), as of 2026-11-07, plus `pnpm typecheck` clean (it is CI's first step) and both `pnpm --filter web build` and `pnpm --filter extension build` succeeding.
+**Test count**: 1,273 tests passing across all 4 packages (`core` 460, `storage` 17, `data` 170, `ui` 626), as of 2026-12-27, plus `pnpm typecheck` clean (it is CI's first step) and both `pnpm --filter web build` and `pnpm --filter extension build` succeeding.
 
 ### Prayer / Qibla / Azkar polish — ✅ done (2026-09-30, on request)
 
@@ -121,11 +122,11 @@ Orchestration logic that glues a pure decision function to a platform API is ref
 - [x] **Qibla finder** — full-page `QiblaFinder` on the Qibla route (the compact `QiblaCompass` card stays on Home/extension): large SVG compass rose (N/E/S/W, 5° ticks, north in henna), 🕋 on the rim with a gold line from the centre, and one plain instruction — "Turn right 36°" / "Turn left 34°" / "✓ You're facing the Qibla" with a live heading (`qiblaTurn`, always the shorter way), or "Face 136° — Southeast" without one (`compassPoint`). Live mode turns the rose under a fixed pointer, taking the short way across 359°→0° instead of spinning. "Enable live compass" button where iOS requires a tapped `DeviceOrientationEvent.requestPermission()` — before this, iOS never delivered heading at all.
 - [x] **Azkar sections** — the Azkar page showed only category 27 (morning/evening) out of 132. `AzkarBrowser` now organises all of Hisn al-Muslim into 13 themed sections (`AZKAR_SECTIONS` in `packages/data`: morning & evening, sleep, prayer, wudu & mosque, home & clothing, food & fasting, travel, distress & protection, illness & funerals, weather & nature, family & social, Hajj & Umrah, dhikr & forgiveness) with section tabs, per-section category cards, and a search across all category titles in English or Arabic (harakat-insensitive). Every category with content is in exactly one section (data test). Categories now carry `nameArabic` from hisnmuslim.com's own Arabic index (same 132 ids, verified one-to-one), shown in the Arabic UI in the browser, the list heading, and the schedule editor. The 132-row schedule editor is collapsed under a `<details>` so it no longer buries the azkar.
 
-### Phase 2 — Growth — ⬜ not started
+### Phase 2 — Growth — 🚧 in progress
 
-- [ ] Azkar engine v2: richer customization (per-category remap to any time/trigger, custom dua playlists, notification style choice, snooze)
+- [ ] Azkar engine v2: richer customization — 🚧 per-category remap ✅ (Phase 1), per-prayer and per-observance on/off, early reminders and snooze ✅ done 2026-12-27 (see "Reminder controls" below). Still open: custom dua playlists, notification style choice
 - [x] Radio module: live Quran stations (172, from MP3Quran.net's catalogue incl. Saudi Quran Radio), keeps playing across pages, lock-screen controls — ✅ done 2026-11-07 (web; see "Radio" below). *Not in the extension yet.*
-- [ ] Memorization mode: mic-based recitation tracking via `MediaRecorder`/`SpeechRecognition` (free/on-device, no paid speech service), hide/reveal verses, hifz progress dashboard
+- [ ] Memorization mode: recite and the mushaf page follows you word by word — **planned in detail under "Recitation follow-along" below** (added 2026-11-14; replaces the earlier `MediaRecorder`/`SpeechRecognition` idea with Quran Lab's on-device model and quran.ws mushaf pages). Hifz progress dashboard still part of it
 - [ ] Multi-translation library, offline audio downloads cached in IndexedDB *(multi-tafsir: ✅ done via reader roadmap step 5 — Jalalayn isn't on Quran.com's API, so not included)*
 - [ ] Desktop: Tauri build wired up, system tray + native azan notifications
 - [ ] Mobile: Capacitor build wired up, native notifications + home-screen install polish
@@ -485,11 +486,67 @@ The per-dhikr "Listen" recordings (hisnmuslim.com) were called very bad; the voi
 
 **Not done, deliberately:** a written *virtue / explanation* for each of ~35,000 hadith. Nothing was written from memory (the app's rule for religious content), and the one sourced explanation corpus, sunnah.com, blocks automated access and has no key-free API, so nothing could be checked. The honest route is a per-hadith dataset from a source we can verify — e.g. the explanations of Nawawi's Forty (Ibn Rajab's *Jami' al-'Ulum wal-Hikam*, Ibn Daqiq al-'Id) — added a few at a time with the same discipline as "Its virtue" on the azkar (quoted exactly, checked against a real text). Say which hadith or book to start with.
 
+## Recitation follow-along — ⬜ planned (added 2026-11-14, on request; nothing built yet)
+
+**The goal, in the user's words:**
+
+> اتلُ القرآن، والمصحف يتابعك. — يستمع إلى تلاوتك ويتابعك على صفحة المصحف كلمةً كلمة.
+> - يجد موضعك في المصحف كله بمجرد أن تبدأ التلاوة.
+> - يلوّن كل كلمة تتلوها: صحيحة، أو خطأ، أو تجويد يحتاج إتمامًا.
+> - يسجّل أخطاءك، ويبيّن لك الصواب وما قرأته.
+> - يخفي ما لم تتلُه بعد لتراجع حفظك.
+> - يعمل التعرّف على التلاوة داخل متصفحك، ولا يُرسَل صوتك إلى أي مكان.
+
+In English: recite, and the printed mushaf page follows word by word. (1) Finds where you are in the whole Quran as soon as you start. (2) Colours each recited word: correct, wrong, or tajweed to complete. (3) Keeps a log of mistakes showing the correct word and what was heard. (4) Hides what has not been recited yet, for hifz revision. (5) Recognition runs in the browser; the voice is never sent anywhere.
+
+**References.** Products: [Tarteel](https://tarteel.ai/) (memorization mistake detection — its paid flagship), [Ratel / رتّل](https://ratel.alketab.app/) (the wording above is its description; it is built on the two blocks below, so it is the closest model — the feature needs its own name here, not theirs). Building blocks: recognition model from **Quran Lab** ([quranlab.ai](https://quranlab.ai/), [github.com/quran-lab](https://github.com/quran-lab), [SDK docs](https://sdk.quranlab.ai/docs)); mushaf page rendering from **quran.ws** ([display text](https://quran.ws/docs/build/display-text/), [display page](https://quran.ws/docs/build/display-page/), [tajweed](https://quran.ws/docs/build/tajweed/), [multiple riwayat](https://quran.ws/docs/build/multiple-riwayat/), [platforms](https://quran.ws/docs/build/platforms/)). Credit lines to show in the app: «نموذج التعرّف على التلاوة من Quran Lab — quranlab.ai» and «محرك عرض صفحات المصحف — quran.ws».
+
+**What the docs say (read 2026-11-14; nothing tried in code yet, so treat every line as "documented", not "verified").**
+
+| Piece | Source | What it gives | What it does not |
+|---|---|---|---|
+| Recognition | `@quran-lab/tajweedformer` 3.1.3 (npm; WebAssembly, runs in a Worker; model TajweedFormer V4, 65M parameters) | Streaming phone-level decoding of the microphone in 160–480 ms chunks (default 320 ms): tokens with timings and confidence, plus tajweed "heads" (lengthening, qalqalah, ghunna, tafkheem…) and calibration thresholds. Audio stays on the device. | **No scorer** ("Quran Lab ships no scorer"): it never compares against an expected ayah, gives no correct/wrong verdict per word, and V4's docs do not promise finding the position in the mushaf — all three are ours to build. Only lengthening is validated; qalqalah is "experimental", gemination "off", ghunna and tafkheem "raw signals". |
+| Phones for the expected text | `quran-g2p` (text → tajweed-attributed phones, Hafs) and `quran-p2g` (phones → Quranic text), Quran Lab tools | The reference to compare against, and a route from heard phones back to words | `quran-g2p` is Python — whether a prebuilt phone table for all 6,236 ayat exists, or `model.reference(surah, ayah)` in the SDK covers it, has to be checked |
+| Mushaf page, word by word | **Quran SVG Elements** (quran.ws), edition `hafs-kfgqpc` (King Fahd Complex Madani mushaf, 604 pages) | Every word is a `g.word[data-word-key="surah:ayah:word"]` in the page SVG — colour it by fill, hide it by visibility; 77,432 words with per-page indexes; no font needed (glyph outlines) | No npm package and no per-file host: one 108 MB release tarball to extract and host ourselves (a normal page is ~760 KiB raw, ~120 KiB Brotli). Hafs only. Quran Engine (their faster renderer) has no published web runtime. |
+| Tajweed colouring of the text | **Quran Tajweed** (quran.ws): `tajweed-annotations-uthmani-hafs` v0.4.0 (1.8 MB) + rules (97 KB), CC BY 4.0 | Specialist-reviewed rule spans in seven topics (noon/tanween, meem sakinah, madd, qalqalah, tafkheem/tarqeeq…) | Spans are code-point offsets into *its own* ayah strings, not word keys — a mapping to the page's words must be built and tested. Known gaps (mid-ayah qalqalah, basmalah). |
+| Word text / identity | **Quran Text** (quran.ws), CC BY 4.0, KFGQPC `UthmanicHafs-v-3.0` source, same `surah:ayah:word` ids | A source-verified text whose word numbering matches the page words (77,432 both) | Its docs warn to spot-check joins; our bundled Tanzil text has different word boundaries, so follow-along must use *this* text, not ours |
+
+**Decisions needed from the owner before any code (each one touches a rule this plan has kept since day one).**
+
+1. **A key and an account.** The SDK needs a Quran Lab key: sign in with Hugging Face at sdk.quranlab.ai, accept the licence, say what is being built. A *web key* is public by design and bound to the exact https origin (so the GitHub Pages address, and `localhost` for development). Free: "nothing to buy". First dependency in this project that needs a sign-up.
+2. **The licence (NPL-1.2, "No-Profit License") and access terms.** Never charge for the model or any feature it powers — and advertising on such a feature counts as charging (fits: the app has neither). The app must say that *automatic tajweed feedback can be wrong and does not replace a qualified teacher*, and must not present output as a religious ruling (fits the app's own rule). **Share-alike:** derivatives must be distributed under NPL-1.2 — whether the app counts as a derivative is a real question, and the project still has no licence of its own (already open under reader roadmap steps 6 and 9). Decide these together.
+3. **"No server" in spirit.** Recognition is on-device and no audio, text or identifier leaves it — but the SDK is not offline-pure: it downloads the model (56.5 MB) from `cdn.quranlab.ai` with the key, fetches signed settings at launch and every minute while in use, sends anonymous daily counters, and Quran Lab can refuse a key, after which the SDK removes the model. First use needs a connection; later starts work offline. The app's privacy wording must say exactly this ("your voice never leaves the device; the model's maker receives anonymous daily usage counts") — not "nothing is sent anywhere".
+4. **Hosting ~70–110 MB of mushaf pages.** No CDN serves Elements per file, so the 604 pages (+ indexes) must be hosted by us and fetched one page at a time (never precached wholesale; service-worker cache for pages already opened). Options: a separate public repo/Pages site for the page data, or inside this one — check GitHub Pages' size limits first. **Artwork licence is unsettled:** the Elements bundle's LICENSE is a placeholder and its docs say "ask before redistributing the artwork" (the King Fahd Complex's own terms allow free digital use, not printing for sale). Ask quran.ws before hosting. Fallback if refused: Quran SVG (CC BY 4.0, served with open CORS from GitHub) — but it addresses whole ayat only, so colouring would be per ayah, not per word.
+5. **A second Quran text in the app.** The page words follow the KFGQPC text; the reader uses Tanzil. Follow-along would be a separate "mushaf page" view with its own text source, not a change to the existing reader.
+
+**Build order** (each step shippable or at least demonstrable on its own; web only — the extension has no reader, and a key is bound to one origin).
+
+1. ⬜ **Spike, throwaway:** get a key, run the SDK's sample clip and the microphone in a scratch page. Measure on a mid-range phone and on iPhone Safari (not documented as supported): download size, memory, lag, battery. Find out what `model.reference`, `chunk.decoded.words` and the calibration block really contain. **Go / no-go here** — everything below depends on it.
+2. ⬜ **Mushaf page view** (`MushafPage` in `packages/ui`, data loader in `apps/web`): one page of Quran SVG Elements inline, page turning, tap a word, colour/hide words by key. Useful on its own — the plan's long-wanted printed-page reading mode — even if recognition is dropped. Data-integrity tests: 604 pages, 77,432 word keys, every key resolves to a page, the join to Quran Text spot-checked across all surahs.
+3. ⬜ **Follow in a known place** (`packages/core/recitation`, pure and unit-tested with recorded token streams, no microphone in tests): the user opens a page and taps "recite from here"; align heard phones to the expected phones of the following words; mark each word as reached. Only two states at first — *recited* and *not yet*.
+4. ⬜ **Word verdicts:** correct / wrong / skipped, tuned to prefer *no verdict* over a false "wrong" — a wrong accusation on Quran recitation is the worst failure this feature can have. Thresholds from the model's calibration, not invented.
+5. ⬜ **Find the place by itself:** from the first few words, search the whole Quran (heard phones → candidate ayat). Repeated phrases are ambiguous by nature, so it must wait until one candidate is clearly ahead, and let the user correct it.
+6. ⬜ **Hifz mode:** hide everything not yet recited, reveal as recited; "peek" one word; nothing hidden is revealed by a wrong guess.
+7. ⬜ **Mistake log:** per session — the word, what was expected, what was heard, with replay of *the user's own* audio kept on the device only if they choose. Saved under one key, covered by the JSON backup; feeds the progress card gently (no shaming, as elsewhere).
+8. ⬜ **Tajweed layer:** quran.ws rule colours on the page text (once spans are mapped to words), and "tajweed to complete" marks from the model — **lengthening only** to begin with, since it is the one validated signal; others when Quran Lab marks them validated.
+
+**Risks, stated plainly.** The largest piece of work is ours, not the SDK's: alignment, verdicts and position-finding are exactly what Tarteel sells and Ratel has already built. Accuracy claims (1.23% phone error rate) are for correct recitation by adult reciters — children, women's voices, noisy rooms and non-native reciters are unknown until tried. A 57 MB model plus ~120 KiB per page is heavy for a phone on mobile data — it must be an explicit opt-in download with the size shown. Hafs only. And the feature can be switched off remotely by a third party (decision 3). If the spike or any decision fails, step 2 alone still ships.
+
+## Reminder controls — ✅ done (2026-12-27; the first item of "worth adding" below)
+
+- **Per prayer** (`UserSettings.prayerReminders`, only the changed prayers stored): notify at its time, notify with the azkar after it, and an early reminder (off, 5, 10, 15, 20 or 30 minutes). Defaults are exactly the old behaviour. Logic in `packages/core/reminders`; `prayerReminderFor` tolerates invalid stored values.
+- **Per observance** (`UserSettings.mutedObservances`): one switch each, plus one for the "Ramadan is N days away" notices. The existing master switch still turns all of them off.
+- **Snooze, 10 minutes** (`SNOOZE_MINUTES`, fixed): a button on the notification. Only a short key is saved (`NotificationState.snoozed`), never the azkar text — `chrome.storage.sync` allows 8 KB per item — and the content is looked up again when it is shown. A snooze survives midnight, but is dropped if it would be untrue: the prayer's time has gone, "tomorrow" was said on an earlier day, or the azkar were muted since. Early reminders have no snooze button.
+- **Where:** `PrayerReminderSettings` / `ObservanceReminderSettings` in the web Settings page and, because the extension keeps its own settings, under "Reminders" in the extension popup.
+- **Web snooze button:** `apps/web/public/notification-sw.js`, loaded into the generated service worker through `workbox.importScripts`. It messages the open tab; with none open it opens the app with `?snooze=<key>`, since nothing can remind while the app is closed. Clicking a notification's body now brings the app forward (it did nothing before). Browsers without notification buttons just don't show Snooze.
+- **Fixed on the way:** the popup wrote back the settings it read on opening once the GPS fix arrived, undoing anything (e.g. the language) changed in between.
+- **Verified** in the installed Chrome on the built app: settings saved and restored, layout at 1360 and 360 px in English and Arabic, popup layout and saving (with a stand-in `chrome.storage`), snooze through the service worker's handler (with a stand-in click event — headless Chrome keeps no real notifications) and through the address. **Not verified:** pressing the button on a real notification, on the web or in the loaded extension.
+
 ## Notifications — where it stands and what is worth adding (2026-11-05)
 
 **In the plan and built:** prayer times; azkar after each prayer; morning azkar at Fajr and evening azkar at Asr (now separate lists); azkar before sleep; custom-time azkar; Islamic observances the evening before and on the day; the Ramadan countdown; all in Arabic and English, each at most once a day, stale ones dropped silently. **The big limit, by design:** on the web they fire only while the app is open in a tab (and in the extension, only while the browser is running). A PWA cannot be woken by the system without a push server, and the zero-server rule rules that out — it is the single biggest gap between this and a native app. Not built: desktop (Tauri) and phone (Capacitor) apps, which *would* schedule real background notifications.
 
-**Worth adding, in order:** (1) **per-prayer and per-observance on/off, "N minutes before", snooze** (already named in the plan as Azkar engine v2 — the most-asked-for controls); (2) **Friday (Jumu'ah)** — a weekly reminder for Surat al-Kahf, salawat and going early; (3) **a "finish your adhkar" nudge** — now possible, because the app knows whether today's morning/evening list is done (gentle, once, no streak-shaming); (4) **adhan sound** as an option; (5) the real fix for closed-app notifications: a free serverless push relay (Web Push needs a small server to hold subscriptions) — a deliberate departure from "zero servers", so it needs a decision, not a default.
+**Worth adding, in order:** (1) ✅ **per-prayer and per-observance on/off, "N minutes before", snooze** — done 2026-12-27, see "Reminder controls" above; (2) **Friday (Jumu'ah)** — a weekly reminder for Surat al-Kahf, salawat and going early; (3) **a "finish your adhkar" nudge** — now possible, because the app knows whether today's morning/evening list is done (gentle, once, no streak-shaming); (4) **adhan sound** as an option; (5) the real fix for closed-app notifications: a free serverless push relay (Web Push needs a small server to hold subscriptions) — a deliberate departure from "zero servers", so it needs a decision, not a default.
 
 ## Testing strategy — ✅ framework in place, coverage ongoing
 
@@ -517,7 +574,8 @@ One framework everywhere: **Vitest**, with `@testing-library/react` + `jsdom` fo
 ## Known gaps / smallest real next steps
 
 - **E2E/browser testing** — Playwright's Chromium is blocked locally, but the installed Chrome works (see "Visual verification"), so a Playwright run with `channel: "chrome"` is likely to work here too — untried. Not yet in CI. Real gap, deferred not abandoned.
-- **Observance reminders: no per-observance choice yet** — one on/off switch for all of them (Calendar page). Per-observance toggles, "N days before" and snooze belong with Azkar engine v2 (Phase 2).
+- **Observance reminders: no "N days before"** — each can be switched on or off (Settings page), but the timing is fixed: the evening before, and the day itself for some.
+- **Snooze on a real notification** — not yet pressed by hand in the installed PWA or the loaded extension (see "Reminder controls").
 - **Further translations** — one English translation (Saheeh International) is fetched and wired in; other languages/editions are still unfetched (tafsir is done — roadmap step 5). Multi-translation remains a Phase 2 item.
 - **Tafsir offline** — only tafsir already read is available offline (service-worker cache); there's no "download this tafsir for offline" bulk option yet.
 

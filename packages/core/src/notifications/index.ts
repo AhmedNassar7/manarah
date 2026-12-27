@@ -7,6 +7,7 @@ import {
 import { hijriDateOfCivilDay, observancesOn, ramadanStatus, toCalendarDate, type HijriDate } from "../hijri/index.js";
 import type { DailyPrayerTimes } from "../prayer-times/index.js";
 import { computePrayerTimes } from "../prayer-times/index.js";
+import { prayerReminderFor, RAMADAN_COUNTDOWN_REMINDER_ID, type PrayerReminders } from "../reminders/index.js";
 import { withDefaultSettings, type Language, type UserSettings } from "../settings/index.js";
 
 export type PrayerName = "fajr" | "dhuhr" | "asr" | "maghrib" | "isha";
@@ -20,6 +21,8 @@ export interface NotificationState {
   /** Local date this state applies to, as YYYY-MM-DD; state resets when the date changes. */
   date: string;
   firedPrayers: string[];
+  /** Prayers whose "N minutes before" reminder was already given today. */
+  firedBeforePrayers: string[];
   firedPostSalahAzkar: string[];
   /** Azkar reminder slot ids (see AZKAR_REMINDER_SLOTS) already handled today. */
   firedAzkarSlots: string[];
@@ -27,10 +30,24 @@ export interface NotificationState {
   firedCustomAzkar: string[];
   /** Observance reminders already handled today, as "eve:<id>" / "day:<id>". */
   firedObservances: string[];
+  /** Notifications the user asked to be shown again; unlike the rest, these survive midnight. */
+  snoozed: SnoozedNotification[];
 }
 
-/** State persisted by builds before azkar reminder slots existed — only morning azkar was tracked. */
-type LegacyNotificationState = Omit<NotificationState, "firedAzkarSlots" | "firedObservances"> & {
+export interface SnoozedNotification {
+  /** Which notification (see notificationKey) — not its content, which is looked up again when it's shown. */
+  key: string;
+  /** When to show it again, in epoch ms. */
+  at: number;
+}
+
+/** State persisted by older builds: only morning azkar tracked before reminder slots existed, and later fields missing. */
+type LegacyNotificationState = Omit<
+  NotificationState,
+  "firedAzkarSlots" | "firedObservances" | "firedBeforePrayers" | "snoozed"
+> & {
+  firedBeforePrayers?: string[];
+  snoozed?: SnoozedNotification[];
   firedAzkarSlots?: string[];
   firedObservances?: string[];
   firedMorningAzkar?: boolean;
@@ -45,6 +62,8 @@ export type AzkarReminderSlotId = "fajr" | "asr" | "night";
  */
 export type DueNotification =
   | { type: "prayer"; prayer: PrayerName }
+  /** `minutes` is how long is really left, which is less than the chosen lead time if the check ran late. */
+  | { type: "prayer-soon"; prayer: PrayerName; minutes: number }
   | { type: "post-salah-azkar"; prayer: PrayerName; categories: AzkarCategory[] }
   | { type: "azkar-reminder"; slot: AzkarReminderSlotId; categories: AzkarCategory[] }
   | { type: "custom-azkar"; category: AzkarCategory; time: string }
@@ -83,6 +102,8 @@ export const OBSERVANCE_REMINDER_POLICY: Record<string, { eve: boolean; day: boo
 export interface ObservanceReminderOptions {
   /** The user's Hijri adjustment in days (see clampHijriAdjustment). */
   adjustment: number;
+  /** Observances to leave out (see UserSettings.mutedObservances). */
+  muted?: readonly string[];
 }
 
 /**
@@ -155,25 +176,128 @@ export function initialNotificationState(dateKey: string): NotificationState {
   return {
     date: dateKey,
     firedPrayers: [],
+    firedBeforePrayers: [],
     firedPostSalahAzkar: [],
     firedAzkarSlots: [],
     firedCustomAzkar: [],
     firedObservances: [],
+    snoozed: [],
   };
 }
 
-/** Today's state as a fresh copy (never mutating the input), upgrading a legacy shape; any other day's state is discarded. */
+/** Today's state as a fresh copy (never mutating the input), upgrading a legacy shape; of any other day's state only the snoozes are kept. */
 function stateForToday(previous: NotificationState | LegacyNotificationState, todayKey: string): NotificationState {
-  if (previous.date !== todayKey) return initialNotificationState(todayKey);
   const legacy = previous as LegacyNotificationState;
+  const snoozed = [...(legacy.snoozed ?? [])];
+  if (previous.date !== todayKey) return { ...initialNotificationState(todayKey), snoozed };
   return {
     date: previous.date,
     firedPrayers: [...previous.firedPrayers],
+    firedBeforePrayers: [...(legacy.firedBeforePrayers ?? [])],
     firedPostSalahAzkar: [...previous.firedPostSalahAzkar],
     firedAzkarSlots: legacy.firedAzkarSlots ? [...legacy.firedAzkarSlots] : legacy.firedMorningAzkar ? ["fajr"] : [],
     firedCustomAzkar: [...previous.firedCustomAzkar],
     firedObservances: legacy.firedObservances ? [...legacy.firedObservances] : [],
+    snoozed,
   };
+}
+
+/** How long "Snooze" puts a notification off. */
+export const SNOOZE_MINUTES = 10;
+
+/**
+ * A short id for a notification that can be snoozed, small enough to travel in
+ * a notification's own data; undefined for one that can't be. An early
+ * reminder can't: "in 10 minutes" is no longer true ten minutes later, and the
+ * prayer's own notification is about to come anyway. `now` is when it's being
+ * shown: what says "today" or "tomorrow" is only good for that day, even if it
+ * is snoozed from the notification tray long after.
+ */
+export function notificationKey(notification: DueNotification, now: Date): string | undefined {
+  switch (notification.type) {
+    case "prayer":
+      return `prayer:${notification.prayer}`;
+    case "prayer-soon":
+      return undefined;
+    case "post-salah-azkar":
+      return `post-salah:${notification.prayer}`;
+    case "azkar-reminder":
+      return `slot:${notification.slot}`;
+    case "custom-azkar":
+      return `custom:${notification.category.id}`;
+    case "observance":
+      return `observance:${localDateKey(now)}:${notification.when}:${notification.observance}`;
+    case "ramadan-countdown":
+      return `countdown:${localDateKey(now)}:${notification.daysAway}`;
+  }
+}
+
+/** The prayer whose time it is: none between sunrise and Dhuhr, and still Isha after midnight until Fajr. */
+function prayerInProgress(now: Date, times: DailyPrayerTimes): PrayerName | undefined {
+  if (now < times.fajr) return "isha";
+  if (now >= times.sunrise && now < times.dhuhr) return undefined;
+  return [...PRAYER_ORDER].reverse().find((prayer) => now >= times[prayer]);
+}
+
+/**
+ * The notification a snoozed key stands for, or undefined if showing it now
+ * would be wrong: the prayer's time has gone, its "today"/"tomorrow" was said
+ * on an earlier day, or its azkar have since been muted.
+ */
+function resolveSnoozed(
+  key: string,
+  now: Date,
+  times: DailyPrayerTimes,
+  azkar: ScheduledAzkar
+): DueNotification | undefined {
+  const [kind, value, ...rest] = key.split(":");
+
+  switch (kind) {
+    case "prayer":
+    case "post-salah": {
+      const prayer = prayerInProgress(now, times);
+      if (!prayer || prayer !== value) return undefined;
+      if (kind === "prayer") return { type: "prayer", prayer };
+      const categories = azkar.byTrigger["post-salah"] ?? [];
+      return categories.length > 0 ? { type: "post-salah-azkar", prayer, categories } : undefined;
+    }
+    case "slot": {
+      const slot = AZKAR_REMINDER_SLOTS.find((s) => s.id === value);
+      const categories = slot?.triggers.flatMap((trigger) => azkar.byTrigger[trigger] ?? []) ?? [];
+      return slot && categories.length > 0 ? { type: "azkar-reminder", slot: slot.id, categories } : undefined;
+    }
+    case "custom": {
+      const custom = azkar.customTime.find((c) => c.category.id === value);
+      return custom && { type: "custom-azkar", category: custom.category, time: custom.time };
+    }
+    case "observance": {
+      const [when, observance] = rest;
+      if (value !== localDateKey(now) || !Object.keys(OBSERVANCE_REMINDER_POLICY).includes(observance)) return undefined;
+      return when === "today" || when === "tomorrow" ? { type: "observance", observance, when } : undefined;
+    }
+    case "countdown": {
+      const daysAway = Number(rest[0]);
+      if (value !== localDateKey(now) || !RAMADAN_COUNTDOWN_MILESTONES.includes(daysAway)) return undefined;
+      return { type: "ramadan-countdown", daysAway };
+    }
+    default:
+      return undefined;
+  }
+}
+
+/** Puts a notification off by SNOOZE_MINUTES from `now`; snoozing the same one again just moves it. */
+export function snoozeNotification(
+  previous: NotificationState | undefined,
+  key: string,
+  now: Date
+): NotificationState {
+  const today = localDateKey(now);
+  const state = stateForToday(previous ?? initialNotificationState(today), today);
+  state.snoozed = [
+    ...state.snoozed.filter((s) => s.key !== key),
+    { key, at: now.getTime() + SNOOZE_MINUTES * 60_000 },
+  ];
+  return state;
 }
 
 /** Resolves a "HH:mm" time to a real Date on the same local day as `reference`. */
@@ -195,6 +319,11 @@ function resolveTimeToday(time: string, reference: Date): Date {
  * evening) is marked handled without notifying, rather than delivering a
  * burst of the whole day's reminders at once.
  *
+ * An early "N minutes before" reminder is the exception to that window: it is
+ * worth showing right up to the prayer's time, and never after it. What a user
+ * has switched off is still marked handled, so switching it back on doesn't
+ * bring up something that already passed.
+ *
  * Contains no chrome.* calls so it can be unit-tested without a browser, and
  * reused by any platform's notification scheduler (extension, desktop, mobile).
  */
@@ -203,7 +332,8 @@ export function computeDueNotifications(
   times: DailyPrayerTimes,
   azkar: ScheduledAzkar,
   previousState: NotificationState | LegacyNotificationState,
-  observances?: ObservanceReminderOptions
+  observances?: ObservanceReminderOptions,
+  prayerReminders?: PrayerReminders
 ): { due: DueNotification[]; nextState: NotificationState } {
   const state = stateForToday(previousState, localDateKey(now));
   const due: DueNotification[] = [];
@@ -212,16 +342,24 @@ export function computeDueNotifications(
 
   for (const prayer of PRAYER_ORDER) {
     const prayerTime = times[prayer];
-    if (now < prayerTime) continue;
+    const reminder = prayerReminderFor(prayerReminders, prayer);
+    if (now < prayerTime) {
+      const msLeft = prayerTime.getTime() - now.getTime();
+      if (msLeft <= reminder.minutesBefore * 60_000 && !state.firedBeforePrayers.includes(prayer)) {
+        due.push({ type: "prayer-soon", prayer, minutes: Math.ceil(msLeft / 60_000) });
+        state.firedBeforePrayers.push(prayer);
+      }
+      continue;
+    }
     const fresh = isFresh(prayerTime);
 
     if (!state.firedPrayers.includes(prayer)) {
-      if (fresh) due.push({ type: "prayer", prayer });
+      if (fresh && reminder.atTime) due.push({ type: "prayer", prayer });
       state.firedPrayers.push(prayer);
     }
 
     if (postSalahAzkar.length > 0 && !state.firedPostSalahAzkar.includes(prayer)) {
-      if (fresh) due.push({ type: "post-salah-azkar", prayer, categories: postSalahAzkar });
+      if (fresh && reminder.azkarAfter) due.push({ type: "post-salah-azkar", prayer, categories: postSalahAzkar });
       state.firedPostSalahAzkar.push(prayer);
     }
   }
@@ -246,6 +384,7 @@ export function computeDueNotifications(
   }
 
   if (observances) {
+    const isMuted = (id: string) => observances.muted?.includes(id) ?? false;
     const civilToday = toCalendarDate(now);
     // At Maghrib the Islamic day starts, so what begins "tonight" falls on tomorrow's civil date.
     const tomorrowsHijri = hijriDateOfCivilDay(new Date(civilToday.getTime() + 86_400_000), observances.adjustment);
@@ -263,7 +402,7 @@ export function computeDueNotifications(
         const key = `${when === "tomorrow" ? "eve" : "day"}:${id}`;
         if (state.firedObservances.includes(key)) continue;
 
-        if (isFresh(at)) due.push({ type: "observance", observance: id, when });
+        if (isFresh(at) && !isMuted(id)) due.push({ type: "observance", observance: id, when });
         state.firedObservances.push(key);
       }
     }
@@ -273,10 +412,20 @@ export function computeDueNotifications(
     if (ramadan.phase === "before" && RAMADAN_COUNTDOWN_MILESTONES.includes(ramadan.daysAway) && now >= times.fajr) {
       const key = `countdown:${ramadan.daysAway}`;
       if (!state.firedObservances.includes(key)) {
-        if (isFresh(times.fajr)) due.push({ type: "ramadan-countdown", daysAway: ramadan.daysAway });
+        if (isFresh(times.fajr) && !isMuted(RAMADAN_COUNTDOWN_REMINDER_ID)) {
+          due.push({ type: "ramadan-countdown", daysAway: ramadan.daysAway });
+        }
         state.firedObservances.push(key);
       }
     }
+  }
+
+  const elapsed = state.snoozed.filter((s) => now.getTime() >= s.at);
+  state.snoozed = state.snoozed.filter((s) => now.getTime() < s.at);
+  for (const snoozed of elapsed) {
+    if (!isFresh(new Date(snoozed.at))) continue;
+    const notification = resolveSnoozed(snoozed.key, now, times, azkar);
+    if (notification) due.push(notification);
   }
 
   return { due, nextState: state };
@@ -334,7 +483,10 @@ export async function runNotificationCheck(deps: NotificationCheckDeps): Promise
     times,
     { byTrigger, customTime },
     previousState,
-    settings.observanceReminders ? { adjustment: settings.hijriAdjustment } : undefined
+    settings.observanceReminders
+      ? { adjustment: settings.hijriAdjustment, muted: settings.mutedObservances }
+      : undefined,
+    settings.prayerReminders
   );
 
   for (const notification of due) {

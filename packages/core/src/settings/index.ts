@@ -1,6 +1,7 @@
 import type { AzkarSchedule } from "../azkar-engine/index.js";
 import type { ReciterStyle } from "../quran-data/index.js";
 import type { Coordinates, PrayerTimesSettings } from "../prayer-times/index.js";
+import type { PrayerReminders } from "../reminders/index.js";
 
 export interface LastRead {
   surah: number;
@@ -92,6 +93,10 @@ export interface UserSettings {
   appRating?: number;
   /** Notify about Islamic observances (the evening before, and on the day for Eid, Ramadan and the new year). */
   observanceReminders: boolean;
+  /** Observances whose reminder is off (ids from OBSERVANCE_REMINDER_POLICY, or RAMADAN_COUNTDOWN_REMINDER_ID); only matters while `observanceReminders` is on. */
+  mutedObservances: string[];
+  /** Per-prayer notification choices; prayers with no entry use the defaults (read through prayerReminderFor). */
+  prayerReminders: PrayerReminders;
 }
 
 /** Quran reader text-size multipliers, smallest to largest; applied to both the Arabic and the translation. */
@@ -121,6 +126,8 @@ export const DEFAULT_SETTINGS: UserSettings = {
   hijriAdjustment: 0,
   theme: "auto",
   observanceReminders: true,
+  mutedObservances: [],
+  prayerReminders: {},
 };
 
 export const SETTINGS_STORAGE_KEY = "manarah:settings";
