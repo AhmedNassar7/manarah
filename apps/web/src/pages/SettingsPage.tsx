@@ -16,6 +16,8 @@ import {
   FeedbackForm,
   FinishAzkarSetting,
   FridayReminderSetting,
+  NightPrayerSetting,
+  WeeklyFastSetting,
   Icon,
   InstallGuide,
   LanguageSwitcher,
@@ -190,6 +192,14 @@ export function SettingsPage({ settings, onSettingsChange, onPrayerSettingsChang
           <FridayReminderSetting
             enabled={settings.fridayReminder}
             onChange={(fridayReminder) => onSettingsChange({ fridayReminder })}
+          />
+          <WeeklyFastSetting
+            enabled={settings.weeklyFastReminder}
+            onChange={(weeklyFastReminder) => onSettingsChange({ weeklyFastReminder })}
+          />
+          <NightPrayerSetting
+            enabled={settings.nightPrayerReminder}
+            onChange={(nightPrayerReminder) => onSettingsChange({ nightPrayerReminder })}
           />
           <FinishAzkarSetting
             enabled={settings.finishAzkarNudge}

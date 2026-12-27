@@ -89,9 +89,11 @@ pnpm workspace monorepo, no Turborepo:
 | Azkar before sleep | 1 hour after Isha, clamped to 23:59 (no bedtime is known; remap a category to a custom time for an exact one) |
 | Custom-time azkar | The time set per category in azkar settings |
 | Friday reminder | Friday morning, once, from sunrise until Dhuhr (whenever in that time the app is first running); on by default, one switch |
+| Monday and Thursday fasts | Sunday and Wednesday evenings, once, from Maghrib until midnight (whenever in that time the app is first running); not in Ramadan or around the two Eids; off by default |
+| Night prayer | Once a night, from the start of its last third until Fajr; off by default |
 | Finish your azkar (web only) | Once a day per list, 30 minutes after a started morning or evening list was last touched; morning until Dhuhr, evening from Asr until Isha |
 | Adhan sound (web only) | With the prayer-time notification for Dhuhr, Asr, Maghrib and Isha, if the app is open and at most 3 minutes have passed; off by default. Fajr sounds only if the person chose a file for it |
-| Islamic observances | The evening before, at Maghrib (when the Islamic day begins); and again at Fajr on the day for the new year, start of Ramadan and the two Eids — see "Hijri calendar" |
+| Islamic observances | The evening before, at Maghrib (when the Islamic day begins); and again at Fajr on the day for the new year, start of Ramadan and the two Eids. The voluntary fasts among them (Tasu'a, Ashura, Arafah, White Days) can still come until midnight — see "Hijri calendar" |
 
 Each fires at most once a day, and anything whose time passed more than 30 minutes ago is marked handled silently rather than delivered — so opening the web app in the evening doesn't dump the whole day's reminders at once. Core's `computeDueNotifications` returns structured, language-neutral `DueNotification`s; `formatNotification` (`@manarah/ui/notifications`, React-free so the extension service worker can import it) renders them in the user's language, with Hisn al-Muslim's Arabic category titles in Arabic. New `"morning-evening"` azkar trigger is category 27's default. Per-prayer and per-observance choices, early reminders and snooze: see "Reminder controls" below.
 
@@ -117,7 +119,7 @@ Orchestration logic that glues a pure decision function to a platform API is ref
 - [x] Bundle size: verse text and city list lazy `import()`-loaded per-surah/on-search, keeping PWA precache under Workbox's default 2MB-per-file limit (verified by direct bundle inspection)
 - [x] CI: `ci.yml` (typecheck + test + both builds on every push/PR), `deploy-web.yml` (tests gate the Pages deploy)
 
-**Test count**: 1,348 tests passing across all 4 packages (`core` 505, `storage` 17, `data` 174, `ui` 652), as of 2026-12-27, plus `pnpm typecheck` clean (it is CI's first step) and both `pnpm --filter web build` and `pnpm --filter extension build` succeeding.
+**Test count**: 1,372 tests passing across all 4 packages (`core` 525, `storage` 17, `data` 174, `ui` 656), as of 2026-12-27, plus `pnpm typecheck` clean (it is CI's first step) and both `pnpm --filter web build` and `pnpm --filter extension build` succeeding.
 
 ### Prayer / Qibla / Azkar polish — ✅ done (2026-09-30, on request)
 
@@ -262,8 +264,8 @@ Correctness points that are easy to get wrong, all unit-tested in `packages/core
 
 **Reminders (added 2026-11-05).** New `observance` notification type in `packages/core/notifications`, so it runs through the same `runNotificationCheck` on every platform (extension alarms, web tab loop) and is rendered by `formatNotification` in English and Arabic.
 - **When:** the *evening before*, at Maghrib — the Islamic day has just begun and the fast or celebration falls on the coming civil day, which is when you need to know to intend a fast and eat suhoor. Dates worth a second nudge (Islamic New Year, start of Ramadan, both Eids) also get one at Fajr on the day, with "Eid Mubarak" on the Eids. Everything else (Tasu'a, Ashura, Day of Arafah, White Days) is evening-before only. The table is `OBSERVANCE_REMINDER_POLICY`, and a test pins it to the event list so a new event can't be added without a decision.
-- **White Days: one reminder per block, not three** — only the evening before the 13th (or the 14th in Dhu al-Hijjah, where the 13th is Tashreeq).
-- Follows the user's Hijri adjustment; uses the same fire-once-a-day bookkeeping (`NotificationState.firedObservances`, upgraded from older saved state) and the same 30-minute staleness rule as every other notification, so opening the app late never dumps old reminders.
+- **White Days: one reminder per block, not three** — only the evening before the 13th (or the 14th in Dhu al-Hijjah, where the 13th is Tashreeq). None in Ramadan (since 2026-12-27).
+- Follows the user's Hijri adjustment; uses the same fire-once-a-day bookkeeping (`NotificationState.firedObservances`, upgraded from older saved state) and the same 30-minute staleness rule as every other notification, so opening the app late never dumps old reminders. Exception since 2026-12-27: a voluntary fast's reminder can still come until midnight, see "Fasting and night prayer reminders".
 - Wording says "by the calculated calendar — confirm with your local announcement", never asserting a sighted date.
 - One switch (`UserSettings.observanceReminders`, default on, effective only once notification permission is granted) on the Calendar page. Like every web notification here, it only fires while a tab (or the extension) is running — there is no push server.
 
@@ -553,6 +555,17 @@ One notification each Friday morning: read Surat al-Kahf, send abundant salawat,
 - **Sources for naming these three:** going early — Bukhari 881; abundant salawat on Friday — Abu Dawud 1047 (graded sahih by al-Albani and others, weak by Zubair Ali Zai), both read in the app's own hadith source. Al-Kahf on Friday rests on a narration from Abu Sa'id al-Khudri (al-Hakim, al-Bayhaqi) whose grading, and whether it is the Prophet's saying or the Companion's, is debated; only secondary sources were checked. So the text names the practices and claims **no virtue or reward** for any of them.
 - **Not done:** the prayer's own notification still says "Dhuhr" on Fridays, not "Jumu'ah" — mosques set their own Jumu'ah time, which the app doesn't know.
 
+## Fasting and night prayer reminders — ✅ done (2026-12-27)
+
+Two new switches, both **off by default** (habits people choose for themselves), under Notifications in the web Settings page and under "Reminders" in the extension popup: `UserSettings.weeklyFastReminder` and `UserSettings.nightPrayerReminder`. The White Days already had a reminder (one of the observances, on by default); it was improved, not duplicated.
+
+- **Monday and Thursday:** the evening before, from Maghrib until midnight, whenever in that time the app is first running. **Never** for a day in Ramadan, or on or next to a day when fasting is forbidden (the two Eids, 11–13 Dhu al-Hijjah). "Next to" because the calculated calendar can be a day off the announced one; if it is two days off, only the person's Hijri adjustment puts it right. If another voluntary fast is announced the same evening, only that one is shown.
+- **White Days and the other voluntary fasts:** their reminder can now also come until midnight instead of being lost 30 minutes after Maghrib; the White Days are no longer suggested during Ramadan; and their text says they "begin tomorrow".
+- **Night prayer:** when the last third of the night begins, or later that night if the app is first running then, until Fajr. The night is counted from Maghrib to Fajr (`currentNight`); some count it to sunrise, which would make it later. Remembered per night, not per date, since the last third can begin before midnight.
+- **Sources, read in the app's own hadith source:** Mondays and Thursdays — Tirmidhi 745 (graded sahih by all three graders listed), also Nasa'i 2360–2364; the notification's wording follows it. White Days — Tirmidhi 761 (hasan), Nasa'i 2422, Abu Dawud 2449. Last third of the night, du'a and asking forgiveness — Bukhari 1145, Muslim 758. No fasting on the Eids and Tashreeq — Bukhari 1990 and 1998, Muslim 1141. The days before Ramadan are not left out: Bukhari 1914 excepts those with the habit. The text names practices and claims **no reward**.
+- **Verified** in Chrome on the built app with a shifted clock (Cairo): silent by default, both switches saved, right evening and night, once each, a White Days evening, Ramadan, the day after Eid, 360 px in both languages, popup saving. **Not verified:** the loaded extension, a real notification at night, the Arabic wording by a native speaker.
+- **Limit:** a night reminder only comes if the browser is running and the computer or phone is awake at that hour, which it often won't be. Phone and desktop apps would fix that.
+
 ## "Finish your azkar" nudge — ✅ done (2026-12-27; the third item of "worth adding" below)
 
 If the morning or evening list was started in the app and left unfinished, one notification: "Finish your evening azkar? 20 of 21 left. Pick up where you left off." `UserSettings.finishAzkarNudge`, on by default, with its switch under Notifications in Settings.
@@ -589,7 +602,7 @@ Read from their public pages, not from using the apps. **Ideas only:** Prayer No
 |---|---|---|
 | ✅ **Hifz review plan** (done 2026-12-27, see "Memorization review" below): mark what is memorised, see what is due today, grade yourself, weak pages come back sooner | Tarteel's second most requested feature (4.5K votes, in progress there) | No key, server or microphone needed, and "Follow-along" can later do the grading. Belongs to Phase 2's memorization mode |
 | Ramadan timetable for the month, with suhoor and iftar reminders | Prayer Now | Good; the times are already computed |
-| Monday/Thursday and White Days fasting reminders, night prayer reminder | Prayer Now | Good, small; sources to be checked first, like the Friday reminder |
+| ✅ Monday/Thursday and White Days fasting reminders, night prayer reminder (done 2026-12-27) | Prayer Now | See "Fasting and night prayer reminders" above |
 | Iqama reminder, N minutes after the adhan | Prayer Now | Good, small; the person sets the minutes, since each mosque differs |
 | Khatmah plan (daily portion) | Prayer Now | Already in Phase 3 |
 | Two-page view on wide screens | Tarteel requests (3.4K) | Fits step 2 of "Recitation follow-along" (mushaf pages) |

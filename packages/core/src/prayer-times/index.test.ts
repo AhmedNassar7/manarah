@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computePrayerTimes, nextPrayer, prayerProgress, type CalculationMethodId, type DailyPrayerTimes } from "./index.js";
+import { computePrayerTimes, currentNight, nextPrayer, prayerProgress, type CalculationMethodId, type DailyPrayerTimes } from "./index.js";
 
 const cairo = { latitude: 30.0444, longitude: 31.2357 };
 const date = new Date("2026-06-15T00:00:00");
@@ -14,6 +14,25 @@ function timesOn(dateStr: string): DailyPrayerTimes {
     isha: new Date(`${dateStr}T19:30:00`),
   };
 }
+
+describe("currentNight", () => {
+  const settings = { method: "UmmAlQura", asrSchool: "Standard" } as const;
+  const on = (day: number) => computePrayerTimes(cairo, new Date(2026, 5, day, 12), settings);
+
+  it("begins the last third two thirds of the way from Maghrib to the next Fajr", () => {
+    const { lastThird, fajr } = currentNight(cairo, new Date(on(15).maghrib.getTime() + 60_000), settings);
+    expect(fajr).toEqual(on(16).fajr);
+    const night = fajr.getTime() - on(15).maghrib.getTime();
+    expect((lastThird.getTime() - on(15).maghrib.getTime()) / night).toBeCloseTo(2 / 3, 5);
+  });
+
+  it("is one and the same night from Maghrib, through midnight, until Fajr", () => {
+    const atMaghrib = currentNight(cairo, on(15).maghrib, settings);
+    const beforeFajr = currentNight(cairo, new Date(on(16).fajr.getTime() - 1), settings);
+    expect(beforeFajr).toEqual(atMaghrib);
+    expect(currentNight(cairo, on(16).fajr, settings).fajr).toEqual(on(17).fajr);
+  });
+});
 
 describe("computePrayerTimes", () => {
   it("returns the five daily prayers plus sunrise in chronological order", () => {

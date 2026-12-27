@@ -543,10 +543,27 @@ describe("observance reminders", () => {
   });
 
   it("marks a reminder missed by more than 30 minutes handled without notifying", () => {
-    const eve = civilStr(ASHURA, -1);
+    const eve = civilStr(EID_FITR, -1);
     const late = check(eve, (t) => minutes(t.maghrib, 120));
     expect(late.observances).toEqual([]);
-    expect(late.nextState.firedObservances).toContain("eve:ashura");
+    expect(late.nextState.firedObservances).toContain("eve:eid-al-fitr");
+  });
+
+  it("still gives a voluntary fast's reminder later that evening — there is still time to plan it", () => {
+    for (const [hijri, observance] of [
+      [ASHURA, "ashura"],
+      [{ year: 1448, month: 6, day: 13 }, "white-days"],
+    ] as const) {
+      expect(check(civilStr(hijri, -1), (t) => minutes(t.maghrib, 120)).observances).toEqual([
+        { type: "observance", observance, when: "tomorrow" },
+      ]);
+    }
+  });
+
+  it("doesn't suggest the White Days in Ramadan, when every day is already fasted", () => {
+    for (const day of [13, 14, 15]) {
+      expect(check(civilStr({ year: 1448, month: 9, day }, -1), atMaghrib).observances).toEqual([]);
+    }
   });
 
   it("is off unless asked for", () => {

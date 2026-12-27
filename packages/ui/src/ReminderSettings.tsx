@@ -102,6 +102,18 @@ export function FridayReminderSetting(props: ReminderSwitchProps) {
   return <ReminderSwitch {...props} title={t("reminders.friday")} help={t("reminders.fridayHelp")} />;
 }
 
+/** The evening-before reminder for Monday and Thursday fasts, on or off. Fully controlled. */
+export function WeeklyFastSetting(props: ReminderSwitchProps) {
+  const { t } = useTranslation();
+  return <ReminderSwitch {...props} title={t("reminders.weeklyFast")} help={t("reminders.weeklyFastHelp")} />;
+}
+
+/** The reminder at the last third of the night, on or off. Fully controlled. */
+export function NightPrayerSetting(props: ReminderSwitchProps) {
+  const { t } = useTranslation();
+  return <ReminderSwitch {...props} title={t("reminders.nightPrayer")} help={t("reminders.nightPrayerHelp")} />;
+}
+
 /** The nudge about a morning or evening list left unfinished, on or off. Fully controlled. */
 export function FinishAzkarSetting(props: ReminderSwitchProps) {
   const { t } = useTranslation();

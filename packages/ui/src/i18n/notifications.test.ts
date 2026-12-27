@@ -116,6 +116,29 @@ describe("formatNotification — Friday", () => {
   });
 });
 
+describe("formatNotification — fasting and night prayer", () => {
+  it("names the day to fast, in both languages", () => {
+    expect(formatNotification({ type: "weekly-fast", day: "monday" }, "en").title).toBe("Tomorrow is Monday");
+    expect(formatNotification({ type: "weekly-fast", day: "thursday" }, "en").title).toBe("Tomorrow is Thursday");
+    expect(formatNotification({ type: "weekly-fast", day: "monday" }, "ar").title).toBe("غدًا الاثنين");
+    expect(formatNotification({ type: "weekly-fast", day: "thursday" }, "ar").title).toBe("غدًا الخميس");
+  });
+
+  it("says the White Days begin tomorrow, not that they are tomorrow", () => {
+    const whiteDays = { type: "observance", observance: "white-days", when: "tomorrow" } as const;
+    expect(formatNotification(whiteDays, "en").body).toMatch(/^They begin tomorrow/);
+    expect(formatNotification(whiteDays, "ar").body).toMatch(/^تبدأ غدًا/);
+  });
+
+  it("names what the last third of the night is for", () => {
+    const en = formatNotification({ type: "night-prayer" }, "en");
+    expect(en.title).toBe("The last third of the night has begun");
+    for (const part of ["night prayer", "du'a", "forgiveness"]) expect(en.body).toContain(part);
+    const ar = formatNotification({ type: "night-prayer" }, "ar");
+    for (const part of ["قيام الليل", "الدعاء", "الاستغفار"]) expect(ar.body).toContain(part);
+  });
+});
+
 describe("formatNotification — unfinished azkar", () => {
   const item = (id: string) => ({ id, arabic: id, repeatCount: 1 });
   const list = (trigger: "morning" | "evening"): AzkarCategory => ({ id: "x", name: "x", trigger, items: [item("a"), item("b"), item("c")] });

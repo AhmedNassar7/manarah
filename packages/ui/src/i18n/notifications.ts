@@ -59,6 +59,10 @@ export function formatNotification(notification: DueNotification, language: Lang
       };
     case "friday":
       return { title: t("notification.fridayTitle"), body: t("notification.fridayBody") };
+    case "weekly-fast":
+      return { title: t(`notification.weeklyFast.${notification.day}`), body: t("notification.weeklyFastBody") };
+    case "night-prayer":
+      return { title: t("notification.nightPrayerTitle"), body: t("notification.nightPrayerBody") };
     case "unfinished-azkar":
       return {
         title: t(notification.category.trigger === "evening" ? "notification.finishEvening" : "notification.finishMorning"),
@@ -70,7 +74,7 @@ export function formatNotification(notification: DueNotification, language: Lang
         title: t(`hijri.event.${notification.observance}`),
         body:
           notification.when === "tomorrow"
-            ? t("notification.observanceTomorrow")
+            ? t(notification.observance === "white-days" ? "notification.whiteDaysTomorrow" : "notification.observanceTomorrow")
             : t(isEid ? "notification.eidToday" : "notification.observanceToday"),
       };
     }

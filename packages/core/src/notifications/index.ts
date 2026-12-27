@@ -5,9 +5,16 @@ import {
   type AzkarTrigger,
 } from "../azkar-engine/index.js";
 import { countsFor, listProgress, normalizeAzkarProgress, type AzkarProgressState } from "../azkar-progress/index.js";
-import { hijriDateOfCivilDay, observancesOn, ramadanStatus, toCalendarDate, type HijriDate } from "../hijri/index.js";
-import type { DailyPrayerTimes } from "../prayer-times/index.js";
-import { computePrayerTimes } from "../prayer-times/index.js";
+import {
+  hijriDateOfCivilDay,
+  isFastingForbidden,
+  observancesOn,
+  ramadanStatus,
+  toCalendarDate,
+  type HijriDate,
+} from "../hijri/index.js";
+import type { DailyPrayerTimes, Night } from "../prayer-times/index.js";
+import { computePrayerTimes, currentNight } from "../prayer-times/index.js";
 import { prayerReminderFor, RAMADAN_COUNTDOWN_REMINDER_ID, type PrayerReminders } from "../reminders/index.js";
 import { withDefaultSettings, type Language, type UserSettings } from "../settings/index.js";
 
@@ -35,6 +42,10 @@ export interface NotificationState {
   snoozed: SnoozedNotification[];
   /** Whether this Friday's reminder was already handled. */
   firedFriday: boolean;
+  /** Whether this evening's "tomorrow is Monday/Thursday" was already handled. */
+  firedWeeklyFast: boolean;
+  /** The last night whose night-prayer reminder was handled, as the date of the Fajr that ends it; survives midnight, as the night does. */
+  handledNight: string;
   /** Category ids of unfinished lists already nudged about today. */
   nudgedAzkar: string[];
 }
@@ -49,8 +60,17 @@ export interface SnoozedNotification {
 /** State persisted by older builds: only morning azkar tracked before reminder slots existed, and later fields missing. */
 type LegacyNotificationState = Omit<
   NotificationState,
-  "firedAzkarSlots" | "firedObservances" | "firedBeforePrayers" | "snoozed" | "firedFriday" | "nudgedAzkar"
+  | "firedAzkarSlots"
+  | "firedObservances"
+  | "firedBeforePrayers"
+  | "snoozed"
+  | "firedFriday"
+  | "firedWeeklyFast"
+  | "handledNight"
+  | "nudgedAzkar"
 > & {
+  firedWeeklyFast?: boolean;
+  handledNight?: string;
   nudgedAzkar?: string[];
   firedFriday?: boolean;
   firedBeforePrayers?: string[];
@@ -77,8 +97,14 @@ export type DueNotification =
   | { type: "observance"; observance: string; when: ObservanceWhen }
   | { type: "ramadan-countdown"; daysAway: number }
   | { type: "friday" }
+  /** Tomorrow is a day the Prophet ﷺ used to fast. */
+  | { type: "weekly-fast"; day: WeeklyFastDay }
+  /** The last third of the night has begun. */
+  | { type: "night-prayer" }
   /** A morning or evening list with `remaining` of its dhikr still to say. */
   | { type: "unfinished-azkar"; category: AzkarCategory; remaining: number };
+
+export type WeeklyFastDay = "monday" | "thursday";
 
 /** How many days before Ramadan to say so: a month out (time to prepare) and a week out. */
 export const RAMADAN_COUNTDOWN_MILESTONES: readonly number[] = [30, 7];
@@ -108,6 +134,13 @@ export const OBSERVANCE_REMINDER_POLICY: Record<string, { eve: boolean; day: boo
   "white-days": { eve: true, day: false },
 };
 
+/**
+ * The observances that are voluntary fasts. Their reminder is for planning
+ * tomorrow, so it is worth giving all evening, not just for half an hour
+ * after Maghrib.
+ */
+const FASTING_OBSERVANCES: readonly string[] = ["tasua", "ashura", "day-of-arafah", "white-days"];
+
 /** Settings for observance reminders; leaving this out of computeDueNotifications turns them off. */
 export interface ObservanceReminderOptions {
   /** The user's Hijri adjustment in days (see clampHijriAdjustment). */
@@ -119,13 +152,48 @@ export interface ObservanceReminderOptions {
 /**
  * Observances that *begin* on this Hijri date. The White Days are a three-day
  * block, so only its first day counts (the 13th — or the 14th in Dhu al-Hijjah,
- * where the 13th is a day of Tashreeq) — one reminder per block, not three.
+ * where the 13th is a day of Tashreeq) — one reminder per block, not three,
+ * and none in Ramadan, when every day is already fasted.
  */
 function observancesStartingOn(hijri: HijriDate): string[] {
   return observancesOn(hijri.month, hijri.day).filter((id) => {
     if (id !== "white-days") return true;
+    if (hijri.month === RAMADAN) return false;
     return observancesOn(hijri.month, hijri.day - 1).includes("white-days") === false;
   });
+}
+
+const RAMADAN = 9;
+const MS_PER_DAY = 86_400_000;
+
+/**
+ * Which of Monday and Thursday tomorrow is, if it is one to suggest fasting:
+ * not in Ramadan, and not on or next to a day when fasting is forbidden. Next
+ * to, because the calculated calendar can be a day off the announced one, and
+ * missing a Monday matters far less than suggesting a fast on Eid.
+ */
+function weeklyFastTomorrow(now: Date, adjustment: number): WeeklyFastDay | undefined {
+  const tomorrow = new Date(toCalendarDate(now).getTime() + MS_PER_DAY);
+  const day = ({ 1: "monday", 4: "thursday" } as const)[tomorrow.getUTCDay()];
+  if (!day || hijriDateOfCivilDay(tomorrow, adjustment).month === RAMADAN) return undefined;
+  const nearForbidden = [-1, 0, 1].some((offset) =>
+    isFastingForbidden(hijriDateOfCivilDay(new Date(tomorrow.getTime() + offset * MS_PER_DAY), adjustment))
+  );
+  return nearForbidden ? undefined : day;
+}
+
+/** The reminders for habits people choose for themselves; leaving these out of computeDueNotifications turns them off. */
+export interface HabitReminderOptions {
+  weeklyFast: boolean;
+  nightPrayer: boolean;
+  /** The user's Hijri adjustment in days, for the days not to suggest fasting. */
+  hijriAdjustment: number;
+  /** The night `now` is in (see currentNight). */
+  night: Night;
+}
+
+function isLastThird(now: Date, night: Night): boolean {
+  return now >= night.lastThird && now < night.fajr;
 }
 
 export interface CustomTimeAzkar {
@@ -261,15 +329,18 @@ export function initialNotificationState(dateKey: string): NotificationState {
     firedObservances: [],
     snoozed: [],
     firedFriday: false,
+    firedWeeklyFast: false,
+    handledNight: "",
     nudgedAzkar: [],
   };
 }
 
-/** Today's state as a fresh copy (never mutating the input), upgrading a legacy shape; of any other day's state only the snoozes are kept. */
+/** Today's state as a fresh copy (never mutating the input), upgrading a legacy shape; of any other day's state only the snoozes and the night are kept. */
 function stateForToday(previous: NotificationState | LegacyNotificationState, todayKey: string): NotificationState {
   const legacy = previous as LegacyNotificationState;
   const snoozed = [...(legacy.snoozed ?? [])];
-  if (previous.date !== todayKey) return { ...initialNotificationState(todayKey), snoozed };
+  const handledNight = legacy.handledNight ?? "";
+  if (previous.date !== todayKey) return { ...initialNotificationState(todayKey), snoozed, handledNight };
   return {
     date: previous.date,
     firedPrayers: [...previous.firedPrayers],
@@ -280,6 +351,8 @@ function stateForToday(previous: NotificationState | LegacyNotificationState, to
     firedObservances: legacy.firedObservances ? [...legacy.firedObservances] : [],
     snoozed,
     firedFriday: legacy.firedFriday ?? false,
+    firedWeeklyFast: legacy.firedWeeklyFast ?? false,
+    handledNight,
     nudgedAzkar: [...(legacy.nudgedAzkar ?? [])],
   };
 }
@@ -313,6 +386,10 @@ export function notificationKey(notification: DueNotification, now: Date): strin
       return `countdown:${localDateKey(now)}:${notification.daysAway}`;
     case "friday":
       return `friday:${localDateKey(now)}`;
+    case "weekly-fast":
+      return `weekly-fast:${localDateKey(now)}`;
+    case "night-prayer":
+      return "night-prayer";
     case "unfinished-azkar":
       return `unfinished:${notification.category.id}`;
   }
@@ -339,7 +416,8 @@ function resolveSnoozed(
   key: string,
   now: Date,
   times: DailyPrayerTimes,
-  azkar: ScheduledAzkar
+  azkar: ScheduledAzkar,
+  habits: HabitReminderOptions | undefined
 ): DueNotification | undefined {
   const [kind, value, ...rest] = key.split(":");
 
@@ -373,6 +451,12 @@ function resolveSnoozed(
     }
     case "friday":
       return value === localDateKey(now) && isFridayMorning(now, times) ? { type: "friday" } : undefined;
+    case "weekly-fast": {
+      const day = habits && value === localDateKey(now) ? weeklyFastTomorrow(now, habits.hijriAdjustment) : undefined;
+      return day && { type: "weekly-fast", day };
+    }
+    case "night-prayer":
+      return habits && isLastThird(now, habits.night) ? { type: "night-prayer" } : undefined;
     case "unfinished": {
       const list = azkar.unfinished?.find((u) => u.category.id === value);
       // Touched during the snooze means they went back to it, and may be in the middle of it now.
@@ -420,12 +504,14 @@ function resolveTimeToday(time: string, reference: Date): Date {
  * evening) is marked handled without notifying, rather than delivering a
  * burst of the whole day's reminders at once.
  *
- * Two are exceptions to that window. An early "N minutes before" reminder is
- * worth showing right up to the prayer's time, and never after it; the Friday
- * reminder, from sunrise until Dhuhr, whenever in that time the app is first
- * running (sunrise, so it doesn't pile onto Fajr's notifications). What a user
- * has switched off is still marked handled, so switching it back on doesn't
- * bring up something that already passed.
+ * Some are exceptions to that window. An early "N minutes before" reminder is
+ * worth showing right up to the prayer's time, and never after it. Others come
+ * whenever the app is first running in the time they are useful: the Friday
+ * reminder from sunrise until Dhuhr (sunrise, so it doesn't pile onto Fajr's
+ * notifications), a voluntary fast from Maghrib the evening before until
+ * midnight, the night prayer from the last third of the night until Fajr. What
+ * a user has switched off is still marked handled, so switching it back on
+ * doesn't bring up something that already passed.
  *
  * Contains no chrome.* calls so it can be unit-tested without a browser, and
  * reused by any platform's notification scheduler (extension, desktop, mobile).
@@ -437,7 +523,8 @@ export function computeDueNotifications(
   previousState: NotificationState | LegacyNotificationState,
   observances?: ObservanceReminderOptions,
   prayerReminders?: PrayerReminders,
-  fridayReminder = false
+  fridayReminder = false,
+  habits?: HabitReminderOptions
 ): { due: DueNotification[]; nextState: NotificationState } {
   const state = stateForToday(previousState, localDateKey(now));
   const due: DueNotification[] = [];
@@ -487,6 +574,7 @@ export function computeDueNotifications(
     state.firedCustomAzkar.push(category.id);
   }
 
+  let fastAnnounced = false;
   if (observances) {
     const isMuted = (id: string) => observances.muted?.includes(id) ?? false;
     const civilToday = toCalendarDate(now);
@@ -506,7 +594,11 @@ export function computeDueNotifications(
         const key = `${when === "tomorrow" ? "eve" : "day"}:${id}`;
         if (state.firedObservances.includes(key)) continue;
 
-        if (isFresh(at) && !isMuted(id)) due.push({ type: "observance", observance: id, when });
+        const allEvening = when === "tomorrow" && FASTING_OBSERVANCES.includes(id);
+        if ((allEvening || isFresh(at)) && !isMuted(id)) {
+          due.push({ type: "observance", observance: id, when });
+          if (allEvening) fastAnnounced = true;
+        }
         state.firedObservances.push(key);
       }
     }
@@ -529,6 +621,21 @@ export function computeDueNotifications(
     state.firedFriday = true;
   }
 
+  if (habits && !state.firedWeeklyFast && now >= times.maghrib) {
+    const day = weeklyFastTomorrow(now, habits.hijriAdjustment);
+    // One notification about tomorrow's fast is enough: the rarer day is the one to name.
+    if (day && habits.weeklyFast && !fastAnnounced) due.push({ type: "weekly-fast", day });
+    state.firedWeeklyFast = true;
+  }
+
+  if (habits && isLastThird(now, habits.night)) {
+    const night = localDateKey(habits.night.fajr);
+    if (state.handledNight !== night) {
+      if (habits.nightPrayer) due.push({ type: "night-prayer" });
+      state.handledNight = night;
+    }
+  }
+
   for (const { category, remaining, touchedAt } of azkar.unfinished ?? []) {
     if (state.nudgedAzkar.includes(category.id) || !isTimeToFinish(category, now, times)) continue;
     if (now.getTime() - touchedAt < FINISH_NUDGE_IDLE_MS) continue;
@@ -540,7 +647,7 @@ export function computeDueNotifications(
   state.snoozed = state.snoozed.filter((s) => now.getTime() < s.at);
   for (const snoozed of elapsed) {
     if (!isFresh(new Date(snoozed.at))) continue;
-    const notification = resolveSnoozed(snoozed.key, now, times, azkar);
+    const notification = resolveSnoozed(snoozed.key, now, times, azkar, habits);
     if (notification) due.push(notification);
   }
 
@@ -618,7 +725,13 @@ export async function runNotificationCheck(deps: NotificationCheckDeps): Promise
       ? { adjustment: settings.hijriAdjustment, muted: settings.mutedObservances }
       : undefined,
     settings.prayerReminders,
-    settings.fridayReminder
+    settings.fridayReminder,
+    {
+      weeklyFast: settings.weeklyFastReminder,
+      nightPrayer: settings.nightPrayerReminder,
+      hijriAdjustment: settings.hijriAdjustment,
+      night: currentNight(settings.coordinates, now, settings.prayerTimesSettings),
+    }
   );
 
   // Asked only when Fajr is due: on the web it means reading a file.

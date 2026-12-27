@@ -17,6 +17,8 @@ import { ChromeSyncStore } from "@manarah/storage";
 import {
   CitySearch,
   FridayReminderSetting,
+  NightPrayerSetting,
+  WeeklyFastSetting,
   LanguageProvider,
   LanguageSwitcher,
   ObservanceReminderSettings,
@@ -126,7 +128,15 @@ export function Popup() {
 }
 
 /** The reminder settings, which the extension keeps separately from the web app's. */
-type ReminderChoices = Pick<UserSettings, "prayerReminders" | "fridayReminder" | "observanceReminders" | "mutedObservances">;
+type ReminderChoices = Pick<
+  UserSettings,
+  | "prayerReminders"
+  | "fridayReminder"
+  | "weeklyFastReminder"
+  | "nightPrayerReminder"
+  | "observanceReminders"
+  | "mutedObservances"
+>;
 
 interface PopupBodyProps {
   times: DailyPrayerTimes | null;
@@ -175,6 +185,14 @@ function PopupBody({
         <FridayReminderSetting
           enabled={reminders.fridayReminder}
           onChange={(fridayReminder) => onRemindersChange({ fridayReminder })}
+        />
+        <WeeklyFastSetting
+          enabled={reminders.weeklyFastReminder}
+          onChange={(weeklyFastReminder) => onRemindersChange({ weeklyFastReminder })}
+        />
+        <NightPrayerSetting
+          enabled={reminders.nightPrayerReminder}
+          onChange={(nightPrayerReminder) => onRemindersChange({ nightPrayerReminder })}
         />
         <label className="settings-row">
           <span>{t("hijri.reminders")}</span>

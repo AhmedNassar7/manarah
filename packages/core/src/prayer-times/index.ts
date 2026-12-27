@@ -112,6 +112,30 @@ export function prayerProgress(times: DailyPrayerTimes, tomorrowsFajr: Date | un
   return { current, next, startedAt, fraction };
 }
 
+export interface Night {
+  /** When the last third of the night begins. */
+  lastThird: Date;
+  /** The Fajr that ends the night. */
+  fajr: Date;
+}
+
+/**
+ * The night `now` is in — or, during the day, the one coming. The night is
+ * counted from Maghrib to Fajr, so before Fajr it is the one that began
+ * yesterday, and its last third can begin on either side of midnight.
+ */
+export function currentNight(coordinates: Coordinates, now: Date, settings: PrayerTimesSettings): Night {
+  const timesOn = (dayOffset: number) => {
+    const day = new Date(now);
+    day.setDate(day.getDate() + dayOffset);
+    return computePrayerTimes(coordinates, day, settings);
+  };
+  const today = timesOn(0);
+  const [maghrib, fajr] =
+    now < today.fajr ? [timesOn(-1).maghrib, today.fajr] : [today.maghrib, timesOn(1).fajr];
+  return { lastThird: new Date(fajr.getTime() - (fajr.getTime() - maghrib.getTime()) / 3), fajr };
+}
+
 export function computePrayerTimes(
   coordinates: Coordinates,
   date: Date,

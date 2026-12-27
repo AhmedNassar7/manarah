@@ -15,6 +15,7 @@ import {
   SNOOZE_MINUTES,
   snoozeNotification,
   type DueNotification,
+  type HabitReminderOptions,
   type NotificationState,
   unfinishedAzkar,
   type ScheduledAzkar,
@@ -39,7 +40,7 @@ const azkar: ScheduledAzkar = {
 
 function check(
   now: Date,
-  options: { reminders?: PrayerReminders; state?: NotificationState; azkar?: ScheduledAzkar; day?: string; muted?: string[]; friday?: boolean } = {}
+  options: { reminders?: PrayerReminders; state?: NotificationState; azkar?: ScheduledAzkar; day?: string; muted?: string[]; friday?: boolean; habits?: HabitReminderOptions } = {}
 ) {
   const day = options.day ?? DAY;
   return computeDueNotifications(
@@ -49,7 +50,8 @@ function check(
     options.state ?? initialNotificationState(day),
     options.muted ? { adjustment: 0, muted: options.muted } : undefined,
     options.reminders,
-    options.friday
+    options.friday,
+    options.habits
   );
 }
 
@@ -186,6 +188,187 @@ describe("Friday reminder", () => {
       ).filter((d) => d.type === "friday").length;
     expect(await run({})).toBe(1);
     expect(await run({ fridayReminder: false })).toBe(0);
+  });
+});
+
+/** The habit reminders, both off, on the night that ends at 05:00 on `fajrDay`; its last third begins at 01:20. */
+const habits = (fajrDay: string, on: Partial<HabitReminderOptions> = {}): HabitReminderOptions => ({
+  weeklyFast: false,
+  nightPrayer: false,
+  hijriAdjustment: 0,
+  night: { lastThird: at("01:20", fajrDay), fajr: at("05:00", fajrDay) },
+  ...on,
+});
+const civil = (year: number, month: number, day: number, offset = 0) =>
+  new Date(hijriToGregorian({ year, month, day }).getTime() + offset * 86_400_000).toISOString().slice(0, 10);
+
+describe("Monday and Thursday fasts", () => {
+  const SUNDAY = "2026-09-13";
+  const fasts = (
+    now: Date,
+    day: string,
+    options: { state?: NotificationState; muted?: string[]; on?: boolean; adjustment?: number } = {}
+  ) => {
+    const { state, muted, on = true, adjustment = 0 } = options;
+    const result = check(now, { day, state, muted, habits: habits(day, { weeklyFast: on, hijriAdjustment: adjustment }) });
+    return { ...result, due: result.due.filter((d) => d.type === "weekly-fast") };
+  };
+
+  it("comes on Sunday and Wednesday evenings, and on no other", () => {
+    const days = [13, 14, 15, 16, 17, 18, 19].map((d) => fasts(at("18:00", `2026-09-${d}`), `2026-09-${d}`).due);
+    const monday = [{ type: "weekly-fast", day: "monday" }];
+    const thursday = [{ type: "weekly-fast", day: "thursday" }];
+    expect(days).toEqual([monday, [], [], thursday, [], [], []]);
+  });
+
+  it("comes once, from Maghrib until midnight, whenever the app is first running", () => {
+    expect(fasts(at("17:59", SUNDAY), SUNDAY).due).toEqual([]);
+    const first = fasts(at("18:00", SUNDAY), SUNDAY);
+    expect(first.due).toHaveLength(1);
+    expect(fasts(at("18:01", SUNDAY), SUNDAY, { state: first.nextState }).due).toEqual([]);
+    expect(fasts(at("23:59", SUNDAY), SUNDAY).due).toHaveLength(1);
+    expect(fasts(at("00:01", "2026-09-14"), "2026-09-14").due).toEqual([]);
+  });
+
+  it("stays quiet when off, and isn't brought up by switching it on later that evening", () => {
+    const off = fasts(at("18:00", SUNDAY), SUNDAY, { on: false });
+    expect(off.due).toEqual([]);
+    expect(fasts(at("20:00", SUNDAY), SUNDAY, { state: off.nextState }).due).toEqual([]);
+  });
+
+  it("never suggests a fast in Ramadan, or on or next to an Eid or a day of Tashreeq, over thirty years", () => {
+    const suggested = new Set<string>();
+    for (let year = 1440; year < 1470; year++) {
+      for (const [month, from, to] of [[9, 1, 29], [10, 1, 2], [12, 9, 14]]) {
+        for (let day = from; day <= to; day++) {
+          const eve = civil(year, month, day, -1);
+          if (fasts(at("18:00", eve), eve).due.length > 0) suggested.add(`${month}/${day}`);
+        }
+      }
+    }
+    expect([...suggested]).toEqual([]);
+  });
+
+  it("suggests them again right after, and before Ramadan, for those who have the habit", () => {
+    const seen = new Set<string>();
+    for (let year = 1440; year < 1470; year++) {
+      for (const [month, day] of [[8, 29], [10, 3], [12, 8], [12, 15]]) {
+        const eve = civil(year, month, day, -1);
+        if (fasts(at("18:00", eve), eve).due.length > 0) seen.add(`${month}/${day}`);
+      }
+    }
+    expect([...seen].sort()).toEqual(["10/3", "12/15", "12/8", "8/29"]);
+  });
+
+  it("follows the Hijri adjustment for the days it keeps away from", () => {
+    // A Monday or Thursday that is 3 Shawwal as calculated, so 1 Shawwal with the calendar set two days back.
+    const year = Array.from({ length: 30 }, (_, i) => 1440 + i).find((y) => {
+      const eve = civil(y, 10, 3, -1);
+      return fasts(at("18:00", eve), eve).due.length > 0;
+    })!;
+    const eve = civil(year, 10, 3, -1);
+    expect(fasts(at("18:00", eve), eve, { adjustment: -2 }).due).toEqual([]);
+  });
+
+  it("gives way to another fast's reminder on the same evening, unless that one is off", () => {
+    const month = Array.from({ length: 12 }, (_, i) => i + 1).find(
+      (m) => m !== 9 && m !== 12 && [1, 4].includes(new Date(`${civil(1448, m, 13)}T12:00:00Z`).getUTCDay())
+    )!;
+    const eve = civil(1448, month, 13, -1);
+    const all = (muted: string[]) =>
+      check(at("21:00", eve), { day: eve, muted, habits: habits(eve, { weeklyFast: true }) }).due.map((d) => d.type).filter((t) => t !== "prayer");
+    expect(all([])).toEqual(["observance"]);
+    expect(all(["white-days"])).toEqual(["weekly-fast"]);
+  });
+
+  it("can be snoozed, but not into the day itself", () => {
+    const snoozedAt = (time: string) => {
+      const pressed = at(time, SUNDAY);
+      const shown = fasts(pressed, SUNDAY);
+      const state = snoozeNotification(shown.nextState, notificationKey(shown.due[0], pressed)!, pressed);
+      const later = new Date(pressed.getTime() + SNOOZE_MINUTES * 60_000);
+      return fasts(later, later.getDate() === 13 ? SUNDAY : "2026-09-14", { state }).due;
+    };
+    expect(snoozedAt("18:05")).toEqual([{ type: "weekly-fast", day: "monday" }]);
+    expect(snoozedAt("23:55")).toEqual([]);
+  });
+
+  it("reads state saved before it existed", () => {
+    const { firedWeeklyFast: _fast, handledNight: _night, ...older } = initialNotificationState(SUNDAY);
+    expect(fasts(at("18:00", SUNDAY), SUNDAY, { state: older as NotificationState }).due).toHaveLength(1);
+  });
+});
+
+describe("night prayer reminder", () => {
+  const nights = (now: Date, options: { state?: NotificationState; on?: boolean; night?: HabitReminderOptions["night"] } = {}) => {
+    const { state, on = true, night } = options;
+    const result = check(now, { state, habits: habits(DAY, { nightPrayer: on, ...(night && { night }) }) });
+    return { ...result, count: result.due.filter((d) => d.type === "night-prayer").length };
+  };
+
+  it("comes once, when the last third of the night begins", () => {
+    expect(nights(at("01:19")).count).toBe(0);
+    const first = nights(at("01:20"));
+    expect(first.count).toBe(1);
+    expect(nights(at("01:21"), { state: first.nextState }).count).toBe(0);
+  });
+
+  it("still comes when the app is first opened later in the night, but not from Fajr on", () => {
+    expect(nights(at("04:59")).count).toBe(1);
+    expect(nights(at("05:00")).count).toBe(0);
+  });
+
+  it("comes once for a night whose last third begins before midnight, and again the next night", () => {
+    const early = { lastThird: at("23:40", "2026-09-14"), fajr: at("03:00") };
+    const before = nights(at("23:40", "2026-09-14"), { night: early });
+    expect(before.count).toBe(1);
+    const after = nights(at("00:01"), { night: early, state: before.nextState });
+    expect(after.count).toBe(0);
+    const next = { lastThird: at("23:40"), fajr: at("03:00", "2026-09-16") };
+    expect(nights(at("23:40"), { night: next, state: after.nextState }).count).toBe(1);
+  });
+
+  it("stays quiet when off, and isn't brought up by switching it on later that night", () => {
+    const off = nights(at("01:20"), { on: false });
+    expect(off.count).toBe(0);
+    expect(nights(at("03:00"), { state: off.nextState }).count).toBe(0);
+  });
+
+  it("can be snoozed, but not past Fajr", () => {
+    const snoozedAt = (time: string) => {
+      const pressed = at(time);
+      const state = snoozeNotification(nights(pressed).nextState, notificationKey({ type: "night-prayer" }, pressed)!, pressed);
+      return nights(new Date(pressed.getTime() + SNOOZE_MINUTES * 60_000), { state }).count;
+    };
+    expect(snoozedAt("01:25")).toBe(1);
+    expect(snoozedAt("04:55")).toBe(0);
+  });
+});
+
+describe("the habit reminders' settings", () => {
+  const coordinates = { latitude: 30.1317, longitude: 31.3382 };
+  const times = (day: string) => computePrayerTimes(coordinates, at("12:00", day), DEFAULT_SETTINGS.prayerTimesSettings);
+  const run = async (now: Date, settings: Partial<typeof DEFAULT_SETTINGS>) =>
+    (
+      await runNotificationCheck({
+        getSettings: async () => ({ ...DEFAULT_SETTINGS, coordinates, ...settings }),
+        getNotificationState: async () => undefined,
+        setNotificationState: async () => {},
+        notify: () => {},
+        azkarCategories: [],
+        now,
+      })
+    )
+      .map((d) => d.type)
+      .filter((type) => type === "weekly-fast" || type === "night-prayer");
+
+  it("are both off by default, and followed when on", async () => {
+    const evening = new Date(times("2026-09-13").maghrib.getTime() + 60 * 60_000);
+    expect(await run(evening, {})).toEqual([]);
+    expect(await run(evening, { weeklyFastReminder: true })).toEqual(["weekly-fast"]);
+    const beforeFajr = new Date(times(DAY).fajr.getTime() - 60 * 60_000);
+    expect(await run(beforeFajr, {})).toEqual([]);
+    expect(await run(beforeFajr, { nightPrayerReminder: true })).toEqual(["night-prayer"]);
   });
 });
 

@@ -97,6 +97,10 @@ export interface UserSettings {
   mutedObservances: string[];
   /** Remind every Friday morning about Surat al-Kahf, salawat and going early to Jumu'ah. */
   fridayReminder: boolean;
+  /** Remind on Sunday and Wednesday evenings that tomorrow is a Monday or Thursday, for those who fast them. */
+  weeklyFastReminder: boolean;
+  /** Notify when the last third of the night begins. */
+  nightPrayerReminder: boolean;
   /** One gentle reminder a day for a morning or evening list that was started and left unfinished. */
   finishAzkarNudge: boolean;
   /** Play the adhan when a prayer comes in while the app is open (see ADHAN_PRAYERS). Which recording is not a setting: the person's own files are kept apart, on the device. */
@@ -134,6 +138,10 @@ export const DEFAULT_SETTINGS: UserSettings = {
   observanceReminders: true,
   mutedObservances: [],
   fridayReminder: true,
+  /** Off until asked for: a habit people choose for themselves. */
+  weeklyFastReminder: false,
+  /** Off until asked for: it comes in the middle of the night. */
+  nightPrayerReminder: false,
   finishAzkarNudge: true,
   /** Off until asked for: sound out loud is never a surprise. */
   adhanSound: false,

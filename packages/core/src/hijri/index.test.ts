@@ -9,6 +9,7 @@ import {
   ISLAMIC_EVENTS,
   MAX_HIJRI_ADJUSTMENT,
   nextOccurrence,
+  isFastingForbidden,
   observancesOn,
   ramadanStatus,
   shiftHijriMonth,
@@ -190,6 +191,14 @@ describe("observancesOn", () => {
       expect(observancesOn(month, 12)).not.toContain("white-days");
       expect(observancesOn(month, 16)).not.toContain("white-days");
     }
+  });
+
+  it("forbids fasting on the two Eids and the days of Tashreeq, and on no other day", () => {
+    const forbidden: string[] = [];
+    for (let month = 1; month <= 12; month++) {
+      for (let day = 1; day <= 30; day++) if (isFastingForbidden({ month, day })) forbidden.push(`${month}/${day}`);
+    }
+    expect(forbidden).toEqual(["10/1", "12/10", "12/11", "12/12", "12/13"]);
   });
 
   it("does not mark 13 Dhu al-Hijjah — a day of Tashreeq, when fasting is forbidden", () => {

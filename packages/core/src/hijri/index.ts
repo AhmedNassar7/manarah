@@ -152,6 +152,11 @@ export function observancesOn(month: number, day: number): string[] {
   return ids;
 }
 
+/** Days on which fasting is forbidden: the two Eids, and the days of Tashreeq (11-13 Dhu al-Hijjah). */
+export function isFastingForbidden({ month, day }: Pick<HijriDate, "month" | "day">): boolean {
+  return (month === 10 && day === 1) || (month === 12 && day >= 10 && day <= 13);
+}
+
 export interface HijriMonthDay {
   /** Day of the Hijri month, 1-30. */
   day: number;

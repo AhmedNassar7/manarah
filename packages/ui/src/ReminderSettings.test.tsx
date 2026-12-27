@@ -3,7 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { OBSERVANCE_REMINDER_POLICY, RAMADAN_COUNTDOWN_REMINDER_ID } from "@manarah/core";
 import { LanguageProvider } from "./i18n/index.js";
-import { FinishAzkarSetting, FridayReminderSetting, ObservanceReminderSettings, PrayerReminderSettings } from "./ReminderSettings.js";
+import {
+  FinishAzkarSetting,
+  FridayReminderSetting,
+  NightPrayerSetting,
+  ObservanceReminderSettings,
+  PrayerReminderSettings,
+  WeeklyFastSetting,
+} from "./ReminderSettings.js";
 
 describe("PrayerReminderSettings", () => {
   it("shows the saved choice for each prayer, and the defaults for the rest", () => {
@@ -50,6 +57,28 @@ describe("FridayReminderSetting", () => {
     expect(toggle).toBeChecked();
     await user.click(toggle);
     expect(onChange).toHaveBeenCalledWith(false);
+  });
+});
+
+describe("WeeklyFastSetting and NightPrayerSetting", () => {
+  it("show the saved choice and report the change", async () => {
+    const user = userEvent.setup();
+    const onFast = vi.fn();
+    const onNight = vi.fn();
+    render(
+      <>
+        <WeeklyFastSetting enabled={false} onChange={onFast} />
+        <NightPrayerSetting enabled onChange={onNight} />
+      </>
+    );
+    const fast = screen.getByRole("checkbox", { name: /Monday and Thursday fasts/ });
+    const night = screen.getByRole("checkbox", { name: /Night prayer/ });
+    expect(fast).not.toBeChecked();
+    expect(night).toBeChecked();
+    await user.click(fast);
+    await user.click(night);
+    expect(onFast).toHaveBeenCalledWith(true);
+    expect(onNight).toHaveBeenCalledWith(false);
   });
 });
 
